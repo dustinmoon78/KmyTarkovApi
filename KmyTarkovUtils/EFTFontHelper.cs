@@ -11,17 +11,35 @@ namespace KmyTarkovUtils
 {
     public static class EFTFontHelper
     {
-        public static readonly TMP_FontAsset BenderNormal =
-            Resources.Load<TMP_FontAsset>("ui/fonts/jovanny lemonad - bender normal sdf");
+        private static TMP_FontAsset _benderNormal;
 
-        public static readonly TMP_FontAsset BenderOutline =
-            Resources.Load<TMP_FontAsset>("ui/fonts/jovanny lemonad - bender outline sdf");
+        public static TMP_FontAsset BenderNormal =>
+            Load(ref _benderNormal, "ui/fonts/jovanny lemonad - bender normal sdf");
 
-        public static readonly TMP_FontAsset BenderOverlay =
-            Resources.Load<TMP_FontAsset>("ui/fonts/jovanny lemonad - bender overlay sdf");
+        private static TMP_FontAsset _benderOutline;
 
-        public static readonly TMP_FontAsset BenderShadowed =
-            Resources.Load<TMP_FontAsset>("ui/fonts/jovanny lemonad - bender shadowed sdf");
+        public static TMP_FontAsset BenderOutline =>
+            Load(ref _benderOutline, "ui/fonts/jovanny lemonad - bender outline sdf");
+
+        private static TMP_FontAsset _benderOverlay;
+
+        public static TMP_FontAsset BenderOverlay =>
+            Load(ref _benderOverlay, "ui/fonts/jovanny lemonad - bender overlay sdf");
+
+        private static TMP_FontAsset _benderShadowed;
+
+        public static TMP_FontAsset BenderShadowed =>
+            Load(ref _benderShadowed, "ui/fonts/jovanny lemonad - bender shadowed sdf");
+
+        private static TMP_FontAsset Load(ref TMP_FontAsset fontAsset, string path)
+        {
+            if (fontAsset == null)
+            {
+                fontAsset = Resources.Load<TMP_FontAsset>(path);
+            }
+
+            return fontAsset;
+        }
 
         public static GameObject ReplaceAllFont(this GameObject parent, TMP_FontAsset toFontAsset)
         {

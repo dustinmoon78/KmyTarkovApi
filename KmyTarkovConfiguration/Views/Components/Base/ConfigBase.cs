@@ -1,4 +1,7 @@
-﻿using KmyTarkovConfiguration.Helpers;
+﻿using System;
+using Il2CppInterop.Runtime.Attributes;
+using Il2CppInterop.Runtime.InteropTypes.Fields;
+using KmyTarkovConfiguration.Helpers;
 using TMPro;
 using UnityEngine;
 
@@ -6,19 +9,27 @@ using UnityEngine;
 
 namespace KmyTarkovConfiguration.Views.Components.Base
 {
+    /// <remarks>
+    ///     The classes of this hierarchy are injected into il2cpp, which doesn't support generic base classes. Values are
+    ///     passed as <see cref="object" />, the way <see cref="BepInEx.Configuration.ConfigEntryBase.BoxedValue" /> has them
+    /// </remarks>
     public abstract class ConfigBase : MonoBehaviour
     {
         public bool IsAdvanced { get; private set; }
 
-        public string LocalizedName => configName.text;
+        public string LocalizedName => configName.Value.text;
 
         protected string ModName;
 
         protected string ConfigNameKey;
 
-        [SerializeField] protected TMP_Text configName;
+        [Il2CppFieldName(nameof(configName))] protected Il2CppReferenceField<TMP_Text> configName;
 
-        [SerializeField] protected ConfigDescription description;
+        [Il2CppFieldName(nameof(description))] protected Il2CppReferenceField<ConfigDescription> description;
+
+        protected ConfigBase(IntPtr ptr) : base(ptr)
+        {
+        }
 
         protected void Start()
         {
@@ -33,17 +44,17 @@ namespace KmyTarkovConfiguration.Views.Components.Base
 
             if (!string.IsNullOrEmpty(descriptionNameKey))
             {
-                description.modName = modName;
-                description.descriptionNameKey = descriptionNameKey;
+                description.Value.modName = modName;
+                description.Value.descriptionNameKey = descriptionNameKey;
             }
             else
             {
-                description.enabled = false;
+                description.Value.enabled = false;
             }
 
             if (isAdvanced)
             {
-                configName.color = Color.yellow;
+                configName.Value.color = Color.yellow;
             }
 
             UpdateLocalized();
@@ -51,7 +62,7 @@ namespace KmyTarkovConfiguration.Views.Components.Base
 
         protected virtual void UpdateLocalized()
         {
-            configName.text = LocalizedHelper.Localized(ModName, ConfigNameKey);
+            configName.Value.text = LocalizedHelper.Localized(ModName, ConfigNameKey);
         }
 
         protected virtual void OnDestroy()

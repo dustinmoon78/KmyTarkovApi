@@ -9,8 +9,8 @@ using UnityEngine;
 
 namespace ConfigurationTest
 {
-    [BepInPlugin("com.kmyuhkyuk.ConfigurationTest", "ConfigurationTest", "1.5.0")]
-    [BepInDependency("com.kmyuhkyuk.KmyTarkovConfiguration", "1.5.0")]
+    [BepInPlugin("com.kmyuhkyuk.configurationtest", "ConfigurationTest", "2.0.0")]
+    [BepInDependency("com.kmyuhkyuk.kmytarkovconfiguration", "2.0.0")]
     public class ConfigurationTestPlugin : BaseUnityPlugin
     {
         private bool _testLoopThrow;

@@ -1,11 +1,10 @@
 ﻿using System;
+using Il2CppInterop.Runtime.Attributes;
+using Il2CppInterop.Runtime.InteropTypes.Fields;
 using KmyTarkovConfiguration.Helpers;
-using TMPro;
-using UnityEngine;
-using UnityEngine.UI;
-#if !UNITY_EDITOR
 using KmyTarkovConfiguration.Models;
-#endif
+using TMPro;
+using UnityEngine.UI;
 
 namespace KmyTarkovConfiguration.Views.Components.Base
 {
@@ -13,35 +12,37 @@ namespace KmyTarkovConfiguration.Views.Components.Base
     {
         private const string ResetNameKey = "Reset";
 
-        [SerializeField] protected TMP_Text resetName;
+        [Il2CppFieldName(nameof(resetName))] protected Il2CppReferenceField<TMP_Text> resetName;
 
-        [SerializeField] protected Button reset;
+        [Il2CppFieldName(nameof(reset))] protected Il2CppReferenceField<Button> reset;
 
-        public void Init<T>(string modName, string configNameKey, string descriptionNameKey, bool isAdvanced,
-            bool readOnly, T defaultValue, Action<T> onValueChanged, bool hideReset)
+        protected ConfigReset(IntPtr ptr) : base(ptr)
+        {
+        }
+
+        [HideFromIl2Cpp]
+        public void Init(string modName, string configNameKey, string descriptionNameKey, bool isAdvanced,
+            bool readOnly, object defaultValue, Action<object> onValueChanged, bool hideReset)
         {
             Init(modName, configNameKey, descriptionNameKey, isAdvanced);
 
-            reset.onClick.AddListener(() => onValueChanged(defaultValue));
-            reset.interactable = !readOnly;
+            reset.Value.onClick.AddListener(() => onValueChanged(defaultValue));
+            reset.Value.interactable = !readOnly;
 
             if (hideReset)
             {
-                reset.gameObject.SetActive(false);
+                reset.Value.gameObject.SetActive(false);
             }
         }
 
         protected override void UpdateLocalized()
         {
-#if !UNITY_EDITOR
-
             base.UpdateLocalized();
 
-            resetName.text = LocalizedHelper.Localized(EFTConfigurationModel.Instance.ModName, ResetNameKey);
-
-#endif
+            resetName.Value.text = LocalizedHelper.Localized(EFTConfigurationModel.Instance.ModName, ResetNameKey);
         }
 
+        [HideFromIl2Cpp]
         public abstract void UpdateCurrentValue();
     }
 }

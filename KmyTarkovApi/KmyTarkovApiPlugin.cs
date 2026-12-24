@@ -1,15 +1,21 @@
 ﻿using BepInEx;
+using BepInEx.Unity.IL2CPP;
 using KmyTarkovApi.Patches;
 
 namespace KmyTarkovApi
 {
-    [BepInPlugin("com.kmyuhkyuk.KmyTarkovApi", "KmyTarkovApi", "1.5.0")]
-    [BepInDependency("com.kmyuhkyuk.KmyTarkovReflection", "1.5.0")]
-    //Only 3.11.0 + support
-    [BepInDependency("com.SPT.core", "3.11.0")]
-    public class KmyTarkovApiPlugin : BaseUnityPlugin
+    [BepInPlugin("com.kmyuhkyuk.kmytarkovapi", "KmyTarkovApi", "3.0.0")]
+    [BepInDependency("com.kmyuhkyuk.kmytarkovreflection", ">=3.0.0")]
+    //Only 5.0.x support
+    [BepInDependency("com.sptushonka.core", "~5.0.0")]
+    //BepInEx only lists plugins that are already loaded, so EFTPlugins needs these to load first
+    [BepInDependency("com.sptushonka.custom", BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency("com.sptushonka.debugging", BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency("com.sptushonka.singleplayer", BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency("com.fika.core", BepInDependency.DependencyFlags.SoftDependency)]
+    public class KmyTarkovApiPlugin : BasePlugin
     {
-        private void Start()
+        public override void Load()
         {
             EFTVersion.WriteVersionLog();
 

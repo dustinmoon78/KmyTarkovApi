@@ -1,4 +1,7 @@
-﻿using KmyTarkovConfiguration.Views.Components.Base;
+﻿using System;
+using Il2CppInterop.Runtime.Attributes;
+using Il2CppInterop.Runtime.InteropTypes.Fields;
+using KmyTarkovConfiguration.Views.Components.Base;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -7,7 +10,11 @@ namespace KmyTarkovConfiguration.Views.Components.ClassType
 {
     public class ConfigStringAction : ConfigAction, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler
     {
-        [SerializeField] private Image background;
+        public ConfigStringAction(IntPtr ptr) : base(ptr)
+        {
+        }
+
+        [Il2CppFieldName(nameof(background))] private Il2CppReferenceField<Image> background;
 
         private bool _isPointer;
 
@@ -23,16 +30,16 @@ namespace KmyTarkovConfiguration.Views.Components.ClassType
         {
             _isPointer = true;
 
-            background.color = new Color(0.772549f, 0.7647059f, 0.6980392f, 0.7333333f);
-            configName.color = Color.black;
+            background.Value.color = new Color(0.772549f, 0.7647059f, 0.6980392f, 0.7333333f);
+            configName.Value.color = Color.black;
         }
 
         public void OnPointerExit(PointerEventData eventData)
         {
             _isPointer = false;
 
-            background.color = Color.black;
-            configName.color = IsAdvanced ? Color.yellow : Color.white;
+            background.Value.color = Color.black;
+            configName.Value.color = IsAdvanced ? Color.yellow : Color.white;
         }
     }
 }

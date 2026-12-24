@@ -18,14 +18,23 @@ namespace KmyTarkovReflection
         /// </summary>
         /// <typeparam name="T">Instance</typeparam>
         /// <typeparam name="TF">Return</typeparam>
-        /// <param name="fieldInfo"></param>
+        /// <param name="fieldInfo">A .NET field or an <see cref="InteropField" /></param>
         /// <returns></returns>
         /// <exception cref="ArgumentNullException"></exception>
+        /// <exception cref="ArgumentException">If the field can't be read as <typeparamref name="TF" /></exception>
         public static Func<T, TF> ObjectFieldGetAccess<T, TF>(FieldInfo fieldInfo)
         {
             if (fieldInfo == null)
             {
                 throw new ArgumentNullException(nameof(fieldInfo));
+            }
+
+            if (fieldInfo is InteropField interopField)
+            {
+                return ObjectMethodDelegate<Func<T, TF>>(interopField.Property.GetGetMethod(true) ??
+                                                         throw new ArgumentException(
+                                                             $"{fieldInfo.DeclaringType} {fieldInfo.Name} can't be read",
+                                                             nameof(fieldInfo)));
             }
 
             var delegateInstanceType = typeof(T);
@@ -37,24 +46,18 @@ namespace KmyTarkovReflection
                 throw new ArgumentNullException(nameof(declaringType));
             }
 
-            var returnNeedBox = delegateReturnType == typeof(object) && fieldInfo.FieldType.IsValueType;
+            CheckConvert(fieldInfo.FieldType, delegateReturnType, fieldInfo);
 
             var dmd = new DynamicMethod($"__get_{declaringType.Name}_fi_{fieldInfo.Name}", delegateReturnType,
-                new[] { delegateInstanceType }, true);
+                new[] { delegateInstanceType }, typeof(RefHelper).Module, true);
 
             var ilGen = dmd.GetILGenerator();
 
             if (!fieldInfo.IsStatic)
             {
-                var declaringInIsObject = delegateInstanceType == typeof(object);
-                var inIsValueType = declaringType.IsValueType;
+                CheckConvert(delegateInstanceType, declaringType, fieldInfo);
 
-                ilGen.Emit(OpCodes.Ldarg_0);
-
-                if (declaringInIsObject)
-                {
-                    ilGen.Emit(!inIsValueType ? OpCodes.Castclass : OpCodes.Unbox_Any, declaringType);
-                }
+                EmitInstance(ilGen, delegateInstanceType, declaringType);
 
                 ilGen.Emit(OpCodes.Ldfld, fieldInfo);
             }
@@ -63,10 +66,7 @@ namespace KmyTarkovReflection
                 ilGen.Emit(OpCodes.Ldsfld, fieldInfo);
             }
 
-            if (returnNeedBox)
-            {
-                ilGen.Emit(OpCodes.Box, fieldInfo.FieldType);
-            }
+            Il2CppCast.EmitConvert(ilGen, fieldInfo.FieldType, delegateReturnType);
 
             ilGen.Emit(OpCodes.Ret);
 
@@ -78,9 +78,10 @@ namespace KmyTarkovReflection
         /// </summary>
         /// <typeparam name="T">Instance</typeparam>
         /// <typeparam name="TF">Target</typeparam>
-        /// <param name="fieldInfo"></param>
+        /// <param name="fieldInfo">A .NET field or an <see cref="InteropField" /></param>
         /// <returns></returns>
         /// <exception cref="ArgumentNullException"></exception>
+        /// <exception cref="ArgumentException">If the field can't be written as <typeparamref name="TF" /></exception>
         public static Action<T, TF> ObjectFieldSetAccess<T, TF>(FieldInfo fieldInfo)
         {
             if (fieldInfo == null)
@@ -88,13 +89,16 @@ namespace KmyTarkovReflection
                 throw new ArgumentNullException(nameof(fieldInfo));
             }
 
+            if (fieldInfo is InteropField interopField)
+            {
+                return ObjectMethodDelegate<Action<T, TF>>(interopField.Property.GetSetMethod(true) ??
+                                                           throw new ArgumentException(
+                                                               $"{fieldInfo.DeclaringType} {fieldInfo.Name} can't be written",
+                                                               nameof(fieldInfo)));
+            }
+
             var delegateInstanceType = typeof(T);
             var delegateParameterType = typeof(TF);
-
-            var fieldType = fieldInfo.FieldType;
-
-            var delegateParameterIsObject = delegateParameterType == typeof(object);
-            var parameterIsValueType = fieldType.IsValueType;
 
             var declaringType = fieldInfo.DeclaringType;
             if (declaringType == null)
@@ -102,50 +106,25 @@ namespace KmyTarkovReflection
                 throw new ArgumentNullException(nameof(declaringType));
             }
 
+            CheckConvert(delegateParameterType, fieldInfo.FieldType, fieldInfo);
+
             var dmd = new DynamicMethod($"__set_{declaringType.Name}_fi_{fieldInfo.Name}", null,
-                new[] { delegateInstanceType, delegateParameterType }, true);
+                new[] { delegateInstanceType, delegateParameterType }, typeof(RefHelper).Module, true);
 
             var ilGen = dmd.GetILGenerator();
 
             if (!fieldInfo.IsStatic)
             {
-                var declaringInIsObject = delegateInstanceType == typeof(object);
-                var inIsValueType = declaringType.IsValueType;
+                CheckConvert(delegateInstanceType, declaringType, fieldInfo);
 
-                if (declaringInIsObject || !inIsValueType)
-                {
-                    ilGen.Emit(OpCodes.Ldarg_0);
-
-                    if (declaringInIsObject)
-                    {
-                        ilGen.Emit(!inIsValueType ? OpCodes.Castclass : OpCodes.Unbox, declaringType);
-                    }
-                }
-                else
-                {
-                    ilGen.Emit(OpCodes.Ldarga_S, 0);
-                }
-
-                ilGen.Emit(OpCodes.Ldarg_1);
-
-                if (delegateParameterIsObject)
-                {
-                    ilGen.Emit(parameterIsValueType ? OpCodes.Unbox_Any : OpCodes.Castclass, fieldType);
-                }
-
-                ilGen.Emit(OpCodes.Stfld, fieldInfo);
+                EmitInstance(ilGen, delegateInstanceType, declaringType);
             }
-            else
-            {
-                ilGen.Emit(OpCodes.Ldarg_1);
 
-                if (delegateParameterIsObject)
-                {
-                    ilGen.Emit(parameterIsValueType ? OpCodes.Unbox_Any : OpCodes.Castclass, fieldType);
-                }
+            ilGen.Emit(OpCodes.Ldarg_1);
 
-                ilGen.Emit(OpCodes.Stsfld, fieldInfo);
-            }
+            Il2CppCast.EmitConvert(ilGen, delegateParameterType, fieldInfo.FieldType);
+
+            ilGen.Emit(!fieldInfo.IsStatic ? OpCodes.Stfld : OpCodes.Stsfld, fieldInfo);
 
             ilGen.Emit(OpCodes.Ret);
 
@@ -156,11 +135,15 @@ namespace KmyTarkovReflection
         ///     Create Object Method Delegate
         ///     <para>More convenient and fast Invoke Method</para>
         /// </summary>
-        /// <remarks>Solve <see cref="AccessTools.MethodDelegate{DelegateType}" /> Cannot create delegate with object parameters</remarks>
+        /// <remarks>
+        ///     Solve <see cref="AccessTools.MethodDelegate{DelegateType}" /> Cannot create delegate with object parameters,
+        ///     the first parameter of the delegate is the instance unless the method is static
+        /// </remarks>
         /// <typeparam name="TDelegateType"></typeparam>
         /// <param name="methodInfo"></param>
         /// <returns></returns>
         /// <exception cref="ArgumentNullException"></exception>
+        /// <exception cref="ArgumentException">If the delegate doesn't fit the method</exception>
         public static TDelegateType ObjectMethodDelegate<TDelegateType>(MethodInfo methodInfo)
             where TDelegateType : Delegate
         {
@@ -175,8 +158,6 @@ namespace KmyTarkovReflection
                 throw new ArgumentNullException(nameof(declaringType));
             }
 
-            var returnType = methodInfo.ReturnType;
-
             var delegateType = typeof(TDelegateType);
             var delegateMethod = delegateType.GetMethod("Invoke");
             if (delegateMethod == null)
@@ -184,80 +165,92 @@ namespace KmyTarkovReflection
                 throw new ArgumentNullException(nameof(delegateMethod));
             }
 
-            var delegateParameters = delegateMethod.GetParameters();
-            var delegateParameterTypes = delegateParameters.Select(x => x.ParameterType).ToArray();
+            var isStatic = methodInfo.IsStatic;
 
-            var delegateInType = delegateParameterTypes[0];
+            var parameterTypes = methodInfo.GetParameters().Select(x => x.ParameterType).ToArray();
+            var delegateParameterTypes = delegateMethod.GetParameters().Select(x => x.ParameterType).ToArray();
             var delegateReturnType = delegateMethod.ReturnType;
-            var returnNeedBox = delegateReturnType == typeof(object) && returnType.IsValueType;
+
+            //A static property still gets an instance from PropertyRef and FieldRef
+            var num = delegateParameterTypes.Length - parameterTypes.Length;
+            if (num != 1 && !(isStatic && num == 0))
+            {
+                throw new ArgumentException($"{delegateType} has the wrong number of parameters for {methodInfo}",
+                    nameof(methodInfo));
+            }
 
             var dmd = new DynamicMethod($"OpenInstanceDelegate_{methodInfo.Name}", delegateReturnType,
-                delegateParameterTypes, true);
+                delegateParameterTypes, typeof(RefHelper).Module, true);
 
             var ilGen = dmd.GetILGenerator();
 
-            var isStatic = methodInfo.IsStatic;
-            var num = !isStatic ? 1 : 0;
-
-            Type[] parameterTypes;
             if (!isStatic)
             {
-                var parameters = methodInfo.GetParameters();
-                var numParameters = parameters.Length;
-                parameterTypes = new Type[numParameters + 1];
-                for (var i = 0; i < numParameters; i++)
+                CheckConvert(delegateParameterTypes[0], declaringType, methodInfo);
+
+                EmitInstance(ilGen, delegateParameterTypes[0], declaringType);
+            }
+
+            for (var i = 0; i < parameterTypes.Length; i++)
+            {
+                var delegateParameterType = delegateParameterTypes[i + num];
+
+                CheckConvert(delegateParameterType, parameterTypes[i], methodInfo);
+
+                ilGen.Emit(OpCodes.Ldarg, (short)(i + num));
+
+                Il2CppCast.EmitConvert(ilGen, delegateParameterType, parameterTypes[i]);
+            }
+
+            ilGen.Emit(!isStatic && !declaringType.IsValueType ? OpCodes.Callvirt : OpCodes.Call, methodInfo);
+
+            var returnType = methodInfo.ReturnType;
+
+            if (delegateReturnType == typeof(void))
+            {
+                if (returnType != typeof(void))
                 {
-                    parameterTypes[i + 1] = parameters[i].ParameterType;
-                }
-
-                var delegateInIsObject = delegateInType == typeof(object);
-                var inIsValueType = declaringType.IsValueType;
-
-                ilGen.Emit(OpCodes.Ldarg_0);
-
-                if (delegateInIsObject)
-                {
-                    parameterTypes[0] = typeof(object);
-
-                    ilGen.Emit(!inIsValueType ? OpCodes.Castclass : OpCodes.Unbox_Any, declaringType);
-                }
-                else
-                {
-                    parameterTypes[0] = delegateInType;
+                    ilGen.Emit(OpCodes.Pop);
                 }
             }
             else
             {
-                parameterTypes = methodInfo.GetParameters().Select(x => x.ParameterType).ToArray();
-            }
+                CheckConvert(returnType, delegateReturnType, methodInfo);
 
-            for (var i = num; i < parameterTypes.Length; i++)
-            {
-                ilGen.Emit(OpCodes.Ldarg, i);
-
-                var delegateParameterIsObject = delegateParameterTypes[i] == typeof(object);
-
-                if (!delegateParameterIsObject)
-                    continue;
-
-                var parameterType = parameterTypes[i];
-
-                var parameterIsValueType = parameterType.IsValueType;
-
-                //DelegateParameterTypes i == parameterTypes i
-                ilGen.Emit(!parameterIsValueType ? OpCodes.Castclass : OpCodes.Unbox_Any, parameterType);
-            }
-
-            ilGen.Emit(!isStatic ? OpCodes.Callvirt : OpCodes.Call, methodInfo);
-
-            if (returnNeedBox)
-            {
-                ilGen.Emit(OpCodes.Box, returnType);
+                Il2CppCast.EmitConvert(ilGen, returnType, delegateReturnType);
             }
 
             ilGen.Emit(OpCodes.Ret);
 
             return (TDelegateType)dmd.CreateDelegate(delegateType);
+        }
+
+        private static void EmitInstance(ILGenerator ilGen, Type instanceType, Type declaringType)
+        {
+            if (!declaringType.IsValueType)
+            {
+                ilGen.Emit(OpCodes.Ldarg_0);
+
+                Il2CppCast.EmitConvert(ilGen, instanceType, declaringType);
+            }
+            else if (instanceType.IsValueType)
+            {
+                ilGen.Emit(OpCodes.Ldarga_S, (byte)0);
+            }
+            else
+            {
+                ilGen.Emit(OpCodes.Ldarg_0);
+
+                ilGen.Emit(OpCodes.Unbox, declaringType);
+            }
+        }
+
+        private static void CheckConvert(Type from, Type to, MemberInfo member)
+        {
+            if (from == typeof(void) || to == typeof(void) || !Il2CppCast.CanConvert(from, to))
+            {
+                throw new ArgumentException($"{member.DeclaringType} {member.Name}: can't convert {from} to {to}");
+            }
         }
 
         /// <summary>
@@ -281,8 +274,7 @@ namespace KmyTarkovReflection
         /// <summary>
         ///     A Wrapper Property Delegate Class
         ///     <para>More convenient and fast Get or Set Property Value</para>
-        ///     <para>If <typeparamref name="T" /> is object than use <see cref="ObjectMethodDelegate{DelegateType}" /></para>
-        ///     <para>else use <see cref="AccessTools.MethodDelegate{DelegateType}" /> Generate Delegate</para>
+        ///     <para>Used <see cref="ObjectMethodDelegate{DelegateType}" /> Generate Delegate</para>
         /// </summary>
         /// <typeparam name="T">Instance</typeparam>
         /// <typeparam name="TF">Return</typeparam>
@@ -353,18 +345,11 @@ namespace KmyTarkovReflection
                     _instance = (T)instance;
                 }
 
-                var inIsObject = typeof(T) == typeof(object);
-                var outIsOtherType = typeof(TF) == typeof(object) ||
-                                     typeof(TF).IsAssignableFrom(propertyInfo.PropertyType) ||
-                                     typeof(TF).IsSubclassOf(propertyInfo.PropertyType);
-
                 if (propertyInfo.CanRead)
                 {
                     _getMethodInfo = propertyInfo.GetGetMethod(true);
 
-                    _refGetValue = inIsObject || outIsOtherType
-                        ? ObjectMethodDelegate<Func<T, TF>>(_getMethodInfo)
-                        : AccessTools.MethodDelegate<Func<T, TF>>(_getMethodInfo);
+                    _refGetValue = ObjectMethodDelegate<Func<T, TF>>(_getMethodInfo);
                 }
 
                 if (!propertyInfo.CanWrite)
@@ -372,9 +357,7 @@ namespace KmyTarkovReflection
 
                 _setMethodInfo = propertyInfo.GetSetMethod(true);
 
-                _refSetValue = inIsObject || outIsOtherType
-                    ? ObjectMethodDelegate<Action<T, TF>>(_setMethodInfo)
-                    : AccessTools.MethodDelegate<Action<T, TF>>(_setMethodInfo);
+                _refSetValue = ObjectMethodDelegate<Action<T, TF>>(_setMethodInfo);
             }
 
             public static PropertyRef<T, TF> Create(PropertyInfo propertyInfo, object instance)
@@ -415,7 +398,7 @@ namespace KmyTarkovReflection
                     throw new ArgumentNullException(nameof(_refGetValue));
                 }
 
-                if (instance != null && DeclaringType.IsInstanceOfType(instance) || IsStatic)
+                if (IsStatic || instance != null && Il2CppCast.IsInstance(DeclaringType, instance))
                     return _refGetValue(instance);
 
                 if (_instance != null && instance == null)
@@ -431,7 +414,7 @@ namespace KmyTarkovReflection
                     throw new ArgumentNullException(nameof(_refSetValue));
                 }
 
-                if (instance != null && DeclaringType.IsInstanceOfType(instance) || IsStatic)
+                if (IsStatic || instance != null && Il2CppCast.IsInstance(DeclaringType, instance))
                 {
                     _refSetValue(instance, value);
                 }
@@ -446,18 +429,15 @@ namespace KmyTarkovReflection
         ///     A Wrapper Field Delegate Class
         ///     <para>More convenient and fast Get or Set Field Value</para>
         ///     <para>
-        ///         If <typeparamref name="T" /> is object than use <see cref="ObjectFieldGetAccess{T,F}" /> and
-        ///         <see cref="ObjectFieldSetAccess{T,F}" />
+        ///         Used <see cref="ObjectFieldGetAccess{T,F}" /> and <see cref="ObjectFieldSetAccess{T,F}" /> Generate Delegate
         ///     </para>
-        ///     <para>else use <see cref="AccessTools.FieldRefAccess{T, F}(System.Reflection.FieldInfo)" /> Generate Delegate</para>
+        ///     <para>Game fields are properties in the interop, they are found by their field name, see <see cref="InteropField" /></para>
         /// </summary>
         /// <typeparam name="T"></typeparam>
         /// <typeparam name="TF"></typeparam>
         [SuppressMessage("ReSharper", "SuggestBaseTypeForParameterInConstructor")]
         public class FieldRef<T, TF> : IRef<T, TF>
         {
-            private AccessTools.FieldRef<T, TF> _harmonyFieldRef;
-
             private Func<T, TF> _refGetValue;
 
             private Action<T, TF> _refSetValue;
@@ -465,8 +445,6 @@ namespace KmyTarkovReflection
             private FieldInfo _fieldInfo;
 
             private T _instance;
-
-            private bool _useHarmony;
 
             public Type DeclaringType { get; private set; }
 
@@ -490,9 +468,7 @@ namespace KmyTarkovReflection
 
             public FieldRef(Type type, string fieldName, bool declaredOnly = false, object instance = null)
             {
-                var flags = declaredOnly ? AccessTools.allDeclared : AccessTools.all;
-
-                var fieldInfo = type.GetField(fieldName, flags) ??
+                var fieldInfo = InteropField.Find(type, fieldName, declaredOnly) ??
                                 throw new Exception($"{type} {fieldName} Field not exist");
 
                 Init(fieldInfo, instance);
@@ -501,9 +477,7 @@ namespace KmyTarkovReflection
             public FieldRef(Type type, Func<FieldInfo, bool> fieldPredicate, bool declaredOnly = false,
                 object instance = null)
             {
-                var flags = declaredOnly ? AccessTools.allDeclared : AccessTools.all;
-
-                var fieldInfo = type.GetFields(flags).SingleOrDefault(fieldPredicate) ??
+                var fieldInfo = InteropField.FindAll(type, declaredOnly).SingleOrDefault(fieldPredicate) ??
                                 throw new Exception($"{type} {nameof(fieldPredicate)} Field not exist");
 
                 Init(fieldInfo, instance);
@@ -549,44 +523,22 @@ namespace KmyTarkovReflection
                     _instance = (T)instance;
                 }
 
-                if (typeof(TF) == typeof(object) || typeof(TF).IsValueType ||
-                    DeclaringType != null && DeclaringType.IsValueType)
+                _refGetValue = ObjectFieldGetAccess<T, TF>(fieldInfo);
+
+                if (!(fieldInfo is InteropField { IsInitOnly: true }))
                 {
-                    _refGetValue = ObjectFieldGetAccess<T, TF>(fieldInfo);
                     _refSetValue = ObjectFieldSetAccess<T, TF>(fieldInfo);
-                    _useHarmony = false;
-                }
-                else
-                {
-                    _harmonyFieldRef = AccessTools.FieldRefAccess<T, TF>(fieldInfo);
-                    _useHarmony = true;
                 }
             }
 
             public TF GetValue(T instance)
             {
-                if (_useHarmony)
-                {
-                    if (_harmonyFieldRef == null)
-                    {
-                        throw new ArgumentNullException(nameof(_harmonyFieldRef));
-                    }
-
-                    if (instance != null && DeclaringType.IsInstanceOfType(instance) || IsStatic)
-                        return _harmonyFieldRef(instance);
-
-                    if (_instance != null && instance == null)
-                        return _harmonyFieldRef(_instance);
-
-                    return default;
-                }
-
                 if (_refGetValue == null)
                 {
                     throw new ArgumentNullException(nameof(_refGetValue));
                 }
 
-                if (instance != null && DeclaringType.IsInstanceOfType(instance) || IsStatic)
+                if (IsStatic || instance != null && Il2CppCast.IsInstance(DeclaringType, instance))
                     return _refGetValue(instance);
 
                 if (_instance != null && instance == null)
@@ -597,37 +549,18 @@ namespace KmyTarkovReflection
 
             public void SetValue(T instance, TF value)
             {
-                if (_useHarmony)
+                if (_refSetValue == null)
                 {
-                    if (_harmonyFieldRef == null)
-                    {
-                        throw new ArgumentNullException(nameof(_harmonyFieldRef));
-                    }
-
-                    if (instance != null && DeclaringType.IsInstanceOfType(instance) || IsStatic)
-                    {
-                        _harmonyFieldRef(instance) = value;
-                    }
-                    else if (_instance != null && instance == null)
-                    {
-                        _harmonyFieldRef(_instance) = value;
-                    }
+                    throw new ArgumentNullException(nameof(_refSetValue));
                 }
-                else
-                {
-                    if (_refSetValue == null)
-                    {
-                        throw new ArgumentNullException(nameof(_refSetValue));
-                    }
 
-                    if (instance != null && DeclaringType.IsInstanceOfType(instance) || IsStatic)
-                    {
-                        _refSetValue(instance, value);
-                    }
-                    else if (_instance != null && instance == null)
-                    {
-                        _refSetValue(_instance, value);
-                    }
+                if (IsStatic || instance != null && Il2CppCast.IsInstance(DeclaringType, instance))
+                {
+                    _refSetValue(instance, value);
+                }
+                else if (_instance != null && instance == null)
+                {
+                    _refSetValue(_instance, value);
                 }
             }
         }

@@ -1,56 +1,64 @@
 ﻿using System;
+using Il2CppInterop.Runtime.Attributes;
+using Il2CppInterop.Runtime.InteropTypes.Fields;
 using KmyTarkovConfiguration.Views.Components.Base;
 using TMPro;
 using UnityEngine;
 
 namespace KmyTarkovConfiguration.Views.Components.ValueType
 {
-    public class ConfigVector2 : ConfigGetValue<Vector2>
+    public class ConfigVector2 : ConfigGetValue
     {
-        [SerializeField] private TMP_InputField x;
+        public ConfigVector2(IntPtr ptr) : base(ptr)
+        {
+        }
 
-        [SerializeField] private TMP_InputField y;
+        [Il2CppFieldName(nameof(x))] private Il2CppReferenceField<TMP_InputField> x;
 
+        [Il2CppFieldName(nameof(y))] private Il2CppReferenceField<TMP_InputField> y;
+
+        [HideFromIl2Cpp]
         public override void Init(string modName, string configNameKey, string descriptionNameKey, bool isAdvanced,
-            bool readOnly, Vector2 defaultValue, Action<Vector2> onValueChanged, bool hideReset,
-            Func<Vector2> currentValue)
+            bool readOnly, object defaultValue, Action<object> onValueChanged, bool hideReset,
+            Func<object> currentValue)
         {
             base.Init(modName, configNameKey, descriptionNameKey, isAdvanced, readOnly, defaultValue, onValueChanged,
                 hideReset, currentValue);
 
-            x.onEndEdit.AddListener(value =>
+            x.Value.onEndEdit.AddListener(value =>
             {
                 if (!float.TryParse(value, out var xNum))
                 {
                     xNum = 0;
                 }
 
-                onValueChanged(new Vector2(xNum, float.Parse(y.text)));
+                onValueChanged(new Vector2(xNum, float.Parse(y.Value.text)));
 
-                x.text = xNum.ToString("F2");
+                x.Value.text = xNum.ToString("F2");
             });
-            x.interactable = !readOnly;
+            x.Value.interactable = !readOnly;
 
-            y.onEndEdit.AddListener(value =>
+            y.Value.onEndEdit.AddListener(value =>
             {
                 if (!float.TryParse(value, out var yNum))
                 {
                     yNum = 0;
                 }
 
-                onValueChanged(new Vector2(float.Parse(x.text), yNum));
+                onValueChanged(new Vector2(float.Parse(x.Value.text), yNum));
 
-                y.text = yNum.ToString("F2");
+                y.Value.text = yNum.ToString("F2");
             });
-            y.interactable = !readOnly;
+            y.Value.interactable = !readOnly;
         }
 
+        [HideFromIl2Cpp]
         public override void UpdateCurrentValue()
         {
-            var currentValue = GetValue();
+            var currentValue = GetValue<Vector2>();
 
-            x.text = currentValue.x.ToString("F2");
-            y.text = currentValue.y.ToString("F2");
+            x.Value.text = currentValue.x.ToString("F2");
+            y.Value.text = currentValue.y.ToString("F2");
         }
     }
 }

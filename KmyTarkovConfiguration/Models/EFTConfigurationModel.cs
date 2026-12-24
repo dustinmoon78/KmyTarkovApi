@@ -5,11 +5,14 @@ using System.IO;
 using System.Linq;
 using BepInEx;
 using BepInEx.Logging;
+using Il2CppInterop.Runtime;
+using SPTushonka.Reflection.Il2Cpp;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
+using PluginInfo = BepInEx.PluginInfo;
 
 // ReSharper disable MemberCanBePrivate.Global
 
@@ -28,11 +31,9 @@ namespace KmyTarkovConfiguration.Models
 
         public readonly string ModName;
 
-        public readonly GameObject EFTConfigurationPublic = new GameObject("KmyTarkovConfigurationPublic",
-            typeof(Canvas),
-            typeof(CanvasScaler), typeof(GraphicRaycaster));
+        public readonly GameObject EFTConfigurationPublic = new GameObject("KmyTarkovConfigurationPublic");
 
-        public readonly string ModPath = Path.Combine(BepInEx.Paths.PluginPath, "kmyuhkyuk-KmyTarkovApi");
+        public readonly string ModPath;
 
         public readonly PluginInfo Info;
 
@@ -44,16 +45,22 @@ namespace KmyTarkovConfiguration.Models
         {
             Info = info;
             ModName = modName;
+            //The bundles are next to the plugin, whatever the folder is called
+            ModPath = Path.GetDirectoryName(info.Location);
 
-            var canvas = EFTConfigurationPublic.GetComponent<Canvas>();
+            var canvas = EFTConfigurationPublic.AddComponent<Canvas>();
+            EFTConfigurationPublic.AddComponent<CanvasScaler>();
+            EFTConfigurationPublic.AddComponent<GraphicRaycaster>();
 
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.additionalShaderChannels = AdditionalCanvasShaderChannels.TexCoord1 |
                                               AdditionalCanvasShaderChannels.Normal |
                                               AdditionalCanvasShaderChannels.Tangent;
 
-            new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule)).transform.SetParent(
-                EFTConfigurationPublic.transform);
+            var eventSystem = new GameObject("EventSystem");
+            eventSystem.AddComponent<EventSystem>();
+            eventSystem.AddComponent<StandaloneInputModule>();
+            eventSystem.transform.SetParent(EFTConfigurationPublic.transform);
 
             Object.DontDestroyOnLoad(EFTConfigurationPublic);
 
@@ -65,16 +72,23 @@ namespace KmyTarkovConfiguration.Models
             }
             else
             {
-                var prefabManager = assetBundle.LoadAllAssets<PrefabManager>()[0];
+                PrefabManager = assetBundle.LoadAllAssets(Il2CppType.Of<PrefabManager>())
+                    .Select(x => x.TryCast<PrefabManager>())
+                    .First(x => x != null)
+                    .KeepLoaded();
 
-                foreach (var tmpText in prefabManager.AllGameObject.SelectMany(x =>
-                             x.GetComponentsInChildren<TMP_Text>(true)))
+                // ReSharper disable once Unity.UnknownResource
+                var font = Resources.Load<TMP_FontAsset>("ui/fonts/jovanny lemonad - bender normal sdf");
+
+                foreach (var prefab in PrefabManager.AllGameObject)
                 {
-                    // ReSharper disable once Unity.UnknownResource
-                    tmpText.font = Resources.Load<TMP_FontAsset>("ui/fonts/jovanny lemonad - bender normal sdf");
-                }
+                    prefab.KeepLoaded();
 
-                PrefabManager = prefabManager;
+                    foreach (var tmpText in prefab.GetComponentsInChildren<TMP_Text>(true))
+                    {
+                        tmpText.font = font;
+                    }
+                }
 
                 assetBundle.Unload(false);
             }
@@ -89,7 +103,7 @@ namespace KmyTarkovConfiguration.Models
         // ReSharper disable once UnusedMethodReturnValue.Global
         public GameObject LoadConfiguration()
         {
-            return Object.Instantiate(PrefabManager.eftConfiguration, EFTConfigurationPublic.transform);
+            return Object.Instantiate(PrefabManager.eftConfiguration.Value, EFTConfigurationPublic.transform);
         }
 
         // ReSharper disable once UnusedMethodReturnValue.Global

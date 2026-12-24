@@ -11,8 +11,9 @@ namespace KmyTarkovApi.Patches
     {
         protected override IEnumerable<MethodBase> GetTargetMethods()
         {
-            yield return typeof(GamePlayerOwner).GetMethod("Init", AccessTools.all);
-            yield return typeof(HideoutPlayerOwner).GetMethod("Init", AccessTools.all);
+            //GamePlayerOwner.Init itself is empty on 5.0 and shares its code with every other empty method
+            yield return typeof(EftGamePlayerOwner).GetMethod("Init", AccessTools.allDeclared);
+            yield return typeof(HideoutPlayerOwner).GetMethod("Init", AccessTools.allDeclared);
         }
 
         [PatchPostfix]

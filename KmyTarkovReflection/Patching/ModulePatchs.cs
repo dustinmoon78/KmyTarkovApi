@@ -3,20 +3,36 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 
+// ReSharper disable UnusedMember.Global
+
 namespace KmyTarkovReflection.Patching
 {
+    /// <summary>
+    ///     A patch with more than one original method
+    /// </summary>
+    /// <remarks>
+    ///     Call <see cref="Enable" /> on it yourself, SPT's PatchManager only knows patches with one original method
+    /// </remarks>
     public abstract class ModulePatchs : BaseModulePatch
     {
-        private const string Tip =
-            "Please do not override GetTargetMethod () in ModulePatchs, Used GetTargetMethods ()";
+        private readonly List<MethodBase> _enabledTargets = new List<MethodBase>();
 
-#pragma warning disable CS0809 // Obsolete member overrides non-obsolete member
-        [Obsolete(Tip, true)]
-        protected override MethodBase GetTargetMethod()
+        private MethodBase _currentTarget;
+
+        protected ModulePatchs()
         {
-            return null;
         }
-#pragma warning restore CS0809 // Obsolete member overrides non-obsolete member
+
+        protected ModulePatchs(string name = null) : base(name)
+        {
+        }
+
+        protected sealed override MethodBase GetTargetMethod()
+        {
+            return _currentTarget ??
+                   throw new InvalidOperationException(
+                       $"{GetType().Name}: call Enable() and Disable() on a {nameof(ModulePatchs)}, not on its base type");
+        }
 
         /// <summary>
         ///     Get original methods
@@ -27,96 +43,50 @@ namespace KmyTarkovReflection.Patching
         /// <summary>
         ///     Apply patchs to target
         /// </summary>
-        public override void Enable()
+        public new virtual void Enable()
         {
-            var old = GetTargetMethod();
+            var targets = GetTargetMethods()?.Where(x => x != null).Distinct().ToArray();
 
-            if (old != null)
+            if (targets == null || targets.Length == 0)
             {
-                Logger.LogError(Tip);
-                base.Enable();
+                throw new InvalidOperationException($"{GetType().Name}: TargetMethods is null");
             }
 
-            var targets = GetTargetMethods().ToArray();
-
-            if (targets.Length == 0)
+            foreach (var target in targets)
             {
-                throw new InvalidOperationException($"{Harmony.Id}: TargetMethods is null");
-            }
+                if (_enabledTargets.Contains(target))
+                    continue;
 
-            try
-            {
-                foreach (var prefix in PrefixList)
-                {
-                    foreach (var target in targets)
-                    {
-                        Harmony.Patch(target, prefix: prefix);
-                    }
-                }
+                ForTarget(target, base.Enable);
 
-                foreach (var postfix in PostfixList)
-                {
-                    foreach (var target in targets)
-                    {
-                        Harmony.Patch(target, postfix: postfix);
-                    }
-                }
-
-                foreach (var transpiler in TranspilerList)
-                {
-                    foreach (var target in targets)
-                    {
-                        Harmony.Patch(target, transpiler: transpiler);
-                    }
-                }
-
-                foreach (var finalizer in FinalizerList)
-                {
-                    foreach (var target in targets)
-                    {
-                        Harmony.Patch(target, finalizer: finalizer);
-                    }
-                }
-
-                foreach (var ilmanipulator in IlmanipulatorList)
-                {
-                    foreach (var target in targets)
-                    {
-                        Harmony.Patch(target, ilmanipulator: ilmanipulator);
-                    }
-                }
-
-                foreach (var reverse in ReverseList)
-                {
-                    foreach (var target in targets)
-                    {
-                        Harmony.CreateReversePatcher(target, reverse).Patch();
-                    }
-                }
-
-                Logger.LogInfo($"Enabled patch {Harmony.Id}");
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError($"{Harmony.Id}: {ex}");
-                throw new Exception($"{Harmony.Id}:", ex);
+                _enabledTargets.Add(target);
             }
         }
 
         /// <summary>
         ///     Remove applied patchs from target
         /// </summary>
-        public override void Disable()
+        public new virtual void Disable()
         {
+            foreach (var target in _enabledTargets.ToArray())
+            {
+                ForTarget(target, base.Disable);
+
+                _enabledTargets.Remove(target);
+            }
+        }
+
+        private void ForTarget(MethodBase target, Action action)
+        {
+            _currentTarget = target;
+
             try
             {
-                Harmony.UnpatchSelf();
-                Logger.LogInfo($"Disabled patch {Harmony.Id}");
+                action();
             }
-            catch (Exception ex)
+            finally
             {
-                Logger.LogError($"{Harmony.Id}: {ex}");
-                throw new Exception($"{Harmony.Id}:", ex);
+                _currentTarget = null;
             }
         }
     }

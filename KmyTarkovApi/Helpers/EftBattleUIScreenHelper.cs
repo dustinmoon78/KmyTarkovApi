@@ -20,9 +20,15 @@ namespace KmyTarkovApi.Helpers
         public AmmoCountPanel AmmoCountPanel => RefAmmoCountPanel.GetValue(EftBattleUIScreen);
 
         /// <summary>
-        ///     Init Action
+        ///     Init Action, runs each time the screen opens
         /// </summary>
-        public readonly RefHelper.HookRef Constructor;
+        public readonly RefHelper.HookRef Show;
+
+        /// <summary>
+        ///     The constructor is inlined on 5.0 and can't be hooked, this is <see cref="Show" />
+        /// </summary>
+        [Obsolete("Used Show")]
+        public RefHelper.HookRef Constructor => Show;
 
         public readonly RefHelper.FieldRef<EftBattleUIScreen, AmmoCountPanel> RefAmmoCountPanel;
 
@@ -33,18 +39,23 @@ namespace KmyTarkovApi.Helpers
             RefAmmoCountPanel =
                 RefHelper.FieldRef<EftBattleUIScreen, AmmoCountPanel>.Create(battleUIScreenBaseType, "_ammoCountPanel");
 
-            Constructor = RefHelper.HookRef.Create(battleUIScreenBaseType?.GetConstructors()[0]);
+            Show = RefHelper.HookRef.Create(battleUIScreenBaseType?.GetMethod("Show",
+                new[] { typeof(EftBattleUIScreen.EftBattleUIScreenController) }));
         }
 
         [EFTHelperHook]
         private void Hook()
         {
-            Constructor.Add(this, nameof(OnConstructor));
+            Show.Add(this, nameof(OnShow));
         }
 
-        private static void OnConstructor(EftBattleUIScreen __instance)
+        private static void OnShow(EftBattleUIScreen __instance)
         {
-            Instance.EftBattleUIScreen = __instance;
+            //null for another screen, all screens with this base type share the method
+            if (__instance != null)
+            {
+                Instance.EftBattleUIScreen = __instance;
+            }
         }
     }
 }

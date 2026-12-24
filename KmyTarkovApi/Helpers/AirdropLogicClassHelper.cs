@@ -1,5 +1,5 @@
 ﻿using System;
-using System.Reflection.Emit;
+using EFT.Airdrop;
 using KmyTarkovReflection;
 
 // ReSharper disable MemberHidesStaticFromOuterClass
@@ -15,15 +15,16 @@ namespace KmyTarkovApi.Helpers
 
         public static AirdropLogicClassHelper Instance => Lazy.Value;
 
+        /// <summary>
+        ///     ClientAirDrop.CheckSurface, looks for the ground below the airdrop
+        /// </summary>
         public readonly RefHelper.HookRef RaycastGround;
 
         private AirdropLogicClassHelper()
         {
-            var airdropLogicClassType = typeof(AirdropLogicClass);
+            var airdropLogicClassType = typeof(ClientAirDrop);
 
-            RaycastGround = RefHelper.HookRef.Create(airdropLogicClassType, x => x
-                .ReadMethodBody().ContainsIL(OpCodes.Ldstr,
-                    "Raycast to ground returns no hit. Raycast from position {0} on distance {1}. Choose Concrete sound landing set"));
+            RaycastGround = RefHelper.HookRef.Create(airdropLogicClassType, "CheckSurface");
         }
     }
 }

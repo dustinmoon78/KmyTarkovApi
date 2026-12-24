@@ -23,10 +23,10 @@ namespace KmyTarkovUtils
                 while (!sendWeb.isDone)
                     await Task.Yield();
 
-                if (!www.isNetworkError && !www.isHttpError)
+                if (www.result == UnityWebRequest.Result.Success)
                     return DownloadHandlerTexture.GetContent(www);
 
-                Logger.LogError($"{nameof(GetAsyncTexture)}: {url} Network Error");
+                Logger.LogError($"{nameof(GetAsyncTexture)}: {url} {www.result} {www.error}");
 
                 return null;
             }
@@ -71,10 +71,10 @@ namespace KmyTarkovUtils
                 while (!sendWeb.isDone)
                     await Task.Yield();
 
-                if (!www.isNetworkError && !www.isHttpError)
+                if (www.result == UnityWebRequest.Result.Success)
                     return DownloadHandlerAudioClip.GetContent(www);
 
-                Logger.LogError($"{nameof(GetAsyncAudioClip)}: {url} Network Error");
+                Logger.LogError($"{nameof(GetAsyncAudioClip)}: {url} {www.result} {www.error}");
 
                 return null;
             }

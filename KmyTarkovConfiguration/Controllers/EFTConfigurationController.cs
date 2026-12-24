@@ -1,38 +1,36 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text.Json;
 using BepInEx;
-using BepInEx.Bootstrap;
 using BepInEx.Configuration;
 using BepInEx.Logging;
-using Force.Crc32;
+using BepInEx.Unity.IL2CPP;
 using KmyTarkovConfiguration.Attributes;
 using KmyTarkovConfiguration.Helpers;
-using Newtonsoft.Json;
-using UnityEngine;
-#if !UNITY_EDITOR
 using KmyTarkovConfiguration.Models;
-#endif
+using UnityEngine;
+using PluginInfo = BepInEx.PluginInfo;
 
 namespace KmyTarkovConfiguration.Controllers
 {
     public class EFTConfigurationController : MonoBehaviour
     {
-#if !UNITY_EDITOR
-
-        private static Dictionary<string, PluginInfo> PluginInfos => Chainloader.PluginInfos;
-
-        private static readonly PropertyInfo CoreConfigInfo = typeof(ConfigFile).GetProperty("CoreConfig",
-            BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance);
+        private static Dictionary<string, PluginInfo> PluginInfos => IL2CPPChainloader.Instance.Plugins;
 
         private static readonly FieldInfo[] EFTConfigurationPluginAttributesFields =
             typeof(EFTConfigurationPluginAttributes).GetFields();
 
         private static readonly ManualLogSource KmyTarkovConfigurationLogger =
             BepInEx.Logging.Logger.CreateLogSource("KmyTarkovConfiguration");
+
+        public EFTConfigurationController(IntPtr ptr) : base(ptr)
+        {
+        }
 
         private void Start()
         {
@@ -52,7 +50,7 @@ namespace KmyTarkovConfiguration.Controllers
 
                 var fileVersion = FileVersionInfo.GetVersionInfo(pluginInfo.Location).FileVersion;
 
-                var crc32 = Crc32CAlgorithm.Compute(File.ReadAllBytes(pluginInfo.Location)).ToString("X");
+                var crc32 = Crc32CHelper.Compute(pluginInfo.Location).ToString("X");
 
                 KmyTarkovConfigurationLogger.LogMessage(
                     $"{Path.GetFileNameWithoutExtension(pluginInfo.Location)} PluginVersion:{pluginVersion}{(!string.IsNullOrEmpty(fileVersion) ? $" FileVersion:{fileVersion}" : string.Empty)} CRC32:{crc32}");
@@ -75,9 +73,7 @@ namespace KmyTarkovConfiguration.Controllers
         {
             configurationData = null;
 
-            var instance = pluginInfo.Instance;
-
-            if (instance == null)
+            if (pluginInfo.Instance is not BasePlugin instance)
                 return false;
 
             var configFile = instance.Config;
@@ -129,8 +125,8 @@ namespace KmyTarkovConfiguration.Controllers
                     type.GetCustomAttributes<BrowsableAttribute>().Any(x => !x.Browsable);
             }
 
-            LocalizedHelper.LanguageDictionary.Add(metaData.Name,
-                GetLanguageDictionary(pluginInfo, eftConfigurationPluginAttributes.LocalizedPath));
+            LocalizedHelper.LanguageDictionary[metaData.Name] =
+                GetLanguageDictionary(pluginInfo, eftConfigurationPluginAttributes.LocalizedPath);
 
             configurationData = new ConfigurationModel(configFile, metaData, eftConfigurationPluginAttributes);
 
@@ -139,12 +135,9 @@ namespace KmyTarkovConfiguration.Controllers
 
         private static ConfigurationModel GetCoreConfigurationData()
         {
-            var configFile = (ConfigFile)CoreConfigInfo.GetValue(null);
+            var metaData = new BepInPlugin("BepInEx", "BepInEx", BepInEx.Paths.BepInExVersion.ToString());
 
-            var metaData = new BepInPlugin("BepInEx", "BepInEx",
-                typeof(BaseUnityPlugin).Assembly.GetName().Version.ToString());
-
-            return new ConfigurationModel(configFile, metaData, new EFTConfigurationPluginAttributes(string.Empty),
+            return new ConfigurationModel(ConfigFile.CoreConfig, metaData, new EFTConfigurationPluginAttributes(string.Empty),
                 true);
         }
 
@@ -172,12 +165,10 @@ namespace KmyTarkovConfiguration.Controllers
             foreach (var localized in localizedDirectory.EnumerateFiles("*.json"))
             {
                 localizedDictionary.Add(Path.GetFileNameWithoutExtension(localized.Name),
-                    JsonConvert.DeserializeObject<Dictionary<string, string>>(File.ReadAllText(localized.FullName)));
+                    JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(localized.FullName)));
             }
 
             return localizedDictionary;
         }
-
-#endif
     }
 }

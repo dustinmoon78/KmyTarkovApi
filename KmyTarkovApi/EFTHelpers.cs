@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Reflection;
 using BepInEx.Logging;
-using JetBrains.Annotations;
 using KmyTarkovApi.Helpers;
 using KmyTarkovReflection;
 using static KmyTarkovApi.Helpers.GameWorldHelper;
@@ -15,7 +14,7 @@ using static KmyTarkovApi.Helpers.SessionHelper;
 
 namespace KmyTarkovApi
 {
-    [MeansImplicitUse]
+    // ReSharper disable once ClassNeverInstantiated.Global
     [AttributeUsage(AttributeTargets.Method)]
     internal class EFTHelperHookAttribute : Attribute
     {
@@ -70,8 +69,8 @@ namespace KmyTarkovApi
 
         public static HealthControllerData _HealthControllerHelper => HealthControllerData.Instance;
 
-        public static AbstractQuestControllerClassData _AbstractQuestControllerClassHelper =>
-            AbstractQuestControllerClassData.Instance;
+        public static QuestControllerData _AbstractQuestControllerClassHelper =>
+            QuestControllerData.Instance;
 
         public static ConditionCounterCreatorData _ConditionCounterCreatorHelper =>
             ConditionCounterCreatorData.Instance;

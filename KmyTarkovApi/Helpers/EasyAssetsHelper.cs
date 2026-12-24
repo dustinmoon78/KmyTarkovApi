@@ -1,13 +1,13 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Reflection;
-using System.Threading;
 using System.Threading.Tasks;
+using Diz.DependencyManager;
 using Diz.Resources;
 using EFT;
-using HarmonyLib;
 using KmyTarkovReflection;
+using SPTushonka.Reflection.Il2Cpp;
 using UnityEngine;
+using CancellationToken = Il2CppSystem.Threading.CancellationToken;
 using Object = UnityEngine.Object;
 
 // ReSharper disable UnusedMember.Global
@@ -43,9 +43,9 @@ namespace KmyTarkovApi.Helpers
             Create.Add(this, nameof(OnCreate));
         }
 
-        private static async void OnCreate(Task<EasyAssets> __result)
+        private static void OnCreate(Il2CppSystem.Threading.Tasks.Task<EasyAssets> __result)
         {
-            Instance.EasyAssets = await __result;
+            HookTask.Then(__result, easyAssets => Instance.EasyAssets = easyAssets);
         }
 
         public class EasyAssetsExtensionData
@@ -55,81 +55,36 @@ namespace KmyTarkovApi.Helpers
 
             public static EasyAssetsExtensionData Instance => Lazy.Value;
 
-            private readonly Func<EasyAssets, IEnumerable<string>, IProgress<float>, CancellationToken, object>
-                _refRetain;
-
-            private readonly Func<object, Task> _refLoadBundles;
-
-            private readonly MethodInfo _getAssetMethodInfo;
-
-            private readonly Func<EasyAssets, string, string, GameObject> _refGetAssets;
-
-            private readonly Dictionary<Type, Func<EasyAssets, string, string, Object>> _getAssetsDictionary;
-
             private EasyAssetsExtensionData()
             {
-                var easyAssetsExtensionType = RefTool.GetEftType(x =>
-                    x.GetMethod("WaitForAllBundlesJob", BindingFlags.Static | RefTool.Public) != null);
-
-                _refRetain = RefHelper
-                    .ObjectMethodDelegate<
-                        Func<EasyAssets, IEnumerable<string>, IProgress<float>, CancellationToken, object>>(
-                        RefTool.GetEftMethod(easyAssetsExtensionType, BindingFlags.Static | RefTool.Public,
-                            x => x.Name == "Retain" &&
-                                 x.GetParameters()[1].ParameterType == typeof(IEnumerable<string>)));
-
-                _refLoadBundles =
-                    RefHelper.ObjectMethodDelegate<Func<object, Task>>(
-                        RefTool.GetEftMethod(easyAssetsExtensionType, BindingFlags.Static | RefTool.Public,
-                            x => x.Name == "LoadBundles"
-                                 && !x.GetParameters()[0].ParameterType.IsArray));
-
-                _getAssetMethodInfo = RefTool.GetEftMethod(easyAssetsExtensionType,
-                    BindingFlags.Static | RefTool.Public,
-                    x => x.Name == "GetAsset" && x.GetParameters().Length == 3
-                                              && x.GetParameters()[1].ParameterType == typeof(string));
-
-                _refGetAssets = AccessTools.MethodDelegate<Func<EasyAssets, string, string, GameObject>>(
-                    _getAssetMethodInfo.MakeGenericMethod(typeof(GameObject)));
-
-                _getAssetsDictionary = new Dictionary<Type, Func<EasyAssets, string, string, Object>>
-                {
-                    { typeof(GameObject), _refGetAssets }
-                };
             }
 
-            public object Retain(EasyAssets easyAssets, IEnumerable<string> keys, IProgress<float> progress = null,
-                CancellationToken ct = default)
+            public DependencyGraph<IEasyBundle>.Token Retain(EasyAssets easyAssets, IEnumerable<string> keys,
+                Il2CppSystem.IProgress<float> progress = null, CancellationToken ct = null)
             {
-                return _refRetain(easyAssets, keys, progress, ct);
+                return EasyAssetsExtensions.Retain(easyAssets,
+                    keys.ToIl2CppList().Cast<Il2CppSystem.Collections.Generic.IEnumerable<string>>(), progress,
+                    ct ?? CancellationToken.None);
             }
 
-            public Task LoadBundles(object bundles)
+            public Task LoadBundles(DependencyGraph<IEasyBundle>.Token bundles)
             {
-                return _refLoadBundles(bundles);
+                return EasyAssetsExtensions.LoadBundles(bundles).AsManaged();
             }
 
             public GameObject GetAsset(EasyAssets easyAssets, ResourceKey key)
             {
-                return _refGetAssets(easyAssets, key.path, key.rcid);
+                return GetAsset(easyAssets, key.path, key.rcid);
             }
 
             public GameObject GetAsset(EasyAssets easyAssets, string key, string assetName = null)
             {
-                return _refGetAssets(easyAssets, key, assetName);
+                return EasyAssetsExtensions.GetAsset<GameObject>(easyAssets, key, assetName);
             }
 
             public Func<EasyAssets, string, string, T> GetAssetDelegate<T>() where T : Object
             {
-                if (_getAssetsDictionary.TryGetValue(typeof(T), out var value))
-                    return (Func<EasyAssets, string, string, T>)value;
-
-                var newValue = AccessTools.MethodDelegate<Func<EasyAssets, string, string, T>>(
-                    _getAssetMethodInfo.MakeGenericMethod(typeof(T)));
-
-                _getAssetsDictionary.Add(typeof(T), newValue);
-
-                return newValue;
+                return (easyAssets, key, assetName) => EasyAssetsExtensions.GetAsset<T>(easyAssets, key, assetName);
             }
         }
     }

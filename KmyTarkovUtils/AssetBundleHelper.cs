@@ -1,6 +1,7 @@
-﻿using System;
+﻿using System.Linq;
 using System.Threading.Tasks;
 using BepInEx.Logging;
+using Il2CppInterop.Runtime;
 using UnityEngine;
 
 // ReSharper disable UnusedType.Global
@@ -44,13 +45,13 @@ namespace KmyTarkovUtils
         {
             if (assetBundle != null)
             {
-                var www = assetBundle.LoadAllAssetsAsync<T>();
+                var www = assetBundle.LoadAllAssetsAsync(Il2CppType.Of<T>());
 
                 while (!www.isDone)
                     await Task.Yield();
 
                 if (www.allAssets != null)
-                    return Array.ConvertAll(www.allAssets, x => (T)x);
+                    return www.allAssets.Select(x => x.TryCast<T>()).ToArray();
 
                 Logger.LogError($"{nameof(LoadAsyncAllAsset)}: {assetBundle.name} Failed to load AllAssets!");
 

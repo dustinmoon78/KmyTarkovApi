@@ -4,14 +4,15 @@ using System;
 using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using BepInEx.Logging;
 using HtmlAgilityPack;
 using KmyTarkovConfiguration.Models;
-using Newtonsoft.Json;
 using UnityEngine;
 using UnityEngine.Networking;
+using Version = SemanticVersioning.Version;
 
 // ReSharper disable MemberCanBePrivate.Global
 
@@ -32,7 +33,7 @@ namespace KmyTarkovConfiguration.Helpers
             Directory.CreateDirectory(CachePath);
 
             IconURL = File.Exists(CacheFilePath)
-                ? JsonConvert.DeserializeObject<ConcurrentDictionary<string, string>>(File.ReadAllText(CacheFilePath))
+                ? JsonSerializer.Deserialize<ConcurrentDictionary<string, string>>(File.ReadAllText(CacheFilePath))
                 : new ConcurrentDictionary<string, string>();
         }
 
@@ -52,9 +53,11 @@ namespace KmyTarkovConfiguration.Helpers
         {
             try
             {
-                return Version.Parse(new Regex(@"[^\d.]").Replace(doc.DocumentNode
+                var version = System.Version.Parse(new Regex(@"[^\d.]").Replace(doc.DocumentNode
                     .SelectSingleNode("//span[@class='filebaseVersionNumber']")
                     .InnerText, string.Empty));
+
+                return new Version(version.Major, version.Minor, Math.Max(version.Build, 0));
             }
             catch
             {
@@ -113,7 +116,7 @@ namespace KmyTarkovConfiguration.Helpers
 
             try
             {
-                File.WriteAllText(CacheFilePath, JsonConvert.SerializeObject(IconURL));
+                File.WriteAllText(CacheFilePath, JsonSerializer.Serialize(IconURL));
             }
             catch
             {
@@ -160,7 +163,7 @@ namespace KmyTarkovConfiguration.Helpers
                 while (!sendWeb.isDone)
                     await Task.Yield();
 
-                if (www.isNetworkError || www.isHttpError)
+                if (www.result != UnityWebRequest.Result.Success)
                     return null;
 
                 return DownloadHandlerTexture.GetContent(www);

@@ -1,4 +1,5 @@
-﻿using KmyTarkovConfiguration.Helpers;
+﻿using System;
+using KmyTarkovConfiguration.Helpers;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -6,6 +7,10 @@ namespace KmyTarkovConfiguration.Views.Components.Base
 {
     public class ConfigDescription : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
     {
+        public ConfigDescription(IntPtr ptr) : base(ptr)
+        {
+        }
+
         public string modName;
 
         public string descriptionNameKey;

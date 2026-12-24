@@ -1,79 +1,88 @@
 ﻿using System;
+using Il2CppInterop.Runtime.Attributes;
+using Il2CppInterop.Runtime.InteropTypes.Fields;
 using KmyTarkovConfiguration.Views.Components.Base;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace KmyTarkovConfiguration.Views.Components.ValueType
 {
-    public class ConfigColor : ConfigGetValue<Color>
+    public class ConfigColor : ConfigGetValue
     {
-        [SerializeField] private Slider r;
+        public ConfigColor(IntPtr ptr) : base(ptr)
+        {
+        }
 
-        [SerializeField] private Slider g;
+        [Il2CppFieldName(nameof(r))] private Il2CppReferenceField<Slider> r;
 
-        [SerializeField] private Slider b;
+        [Il2CppFieldName(nameof(g))] private Il2CppReferenceField<Slider> g;
 
-        [SerializeField] private Slider a;
+        [Il2CppFieldName(nameof(b))] private Il2CppReferenceField<Slider> b;
 
-        [SerializeField] private Image colorImage;
+        [Il2CppFieldName(nameof(a))] private Il2CppReferenceField<Slider> a;
 
+        [Il2CppFieldName(nameof(colorImage))] private Il2CppReferenceField<Image> colorImage;
+
+        [HideFromIl2Cpp]
         public override void Init(string modName, string configNameKey, string descriptionNameKey, bool isAdvanced,
-            bool readOnly, Color defaultValue, Action<Color> onValueChanged, bool hideReset, Func<Color> currentValue)
+            bool readOnly, object defaultValue, Action<object> onValueChanged, bool hideReset,
+            Func<object> currentValue)
         {
             base.Init(modName, configNameKey, descriptionNameKey, isAdvanced, readOnly, defaultValue, onValueChanged,
                 hideReset, currentValue);
 
-            r.onValueChanged.AddListener(value =>
+            r.Value.onValueChanged.AddListener(value =>
             {
-                var color = new Color(value, g.value, b.value, a.value);
+                var color = new Color(value, g.Value.value, b.Value.value, a.Value.value);
 
                 onValueChanged(color);
 
-                colorImage.color = color;
+                colorImage.Value.color = color;
             });
-            r.interactable = !readOnly;
+            r.Value.interactable = !readOnly;
 
-            g.onValueChanged.AddListener(value =>
+            g.Value.onValueChanged.AddListener(value =>
             {
-                var color = new Color(r.value, value, b.value, a.value);
+                var color = new Color(r.Value.value, value, b.Value.value, a.Value.value);
 
                 onValueChanged(color);
 
-                colorImage.color = color;
+                colorImage.Value.color = color;
             });
-            g.interactable = !readOnly;
+            g.Value.interactable = !readOnly;
 
-            b.onValueChanged.AddListener(value =>
+            b.Value.onValueChanged.AddListener(value =>
             {
-                var color = new Color(r.value, g.value, value, a.value);
+                var color = new Color(r.Value.value, g.Value.value, value, a.Value.value);
 
                 onValueChanged(color);
 
-                colorImage.color = color;
+                colorImage.Value.color = color;
             });
-            b.interactable = !readOnly;
+            b.Value.interactable = !readOnly;
 
-            a.onValueChanged.AddListener(value =>
+            a.Value.onValueChanged.AddListener(value =>
             {
-                var color = new Color(r.value, g.value, b.value, value);
+                var color = new Color(r.Value.value, g.Value.value, b.Value.value, value);
 
                 onValueChanged(color);
 
-                colorImage.color = color;
+                colorImage.Value.color = color;
             });
-            a.interactable = !readOnly;
+            a.Value.interactable = !readOnly;
         }
 
+        [HideFromIl2Cpp]
         public override void UpdateCurrentValue()
         {
-            var currentValue = GetValue();
+            var currentValue = GetValue<Color>();
 
-            r.value = currentValue.r;
-            g.value = currentValue.g;
-            b.value = currentValue.b;
-            a.value = currentValue.a;
+            r.Value.value = currentValue.r;
+            g.Value.value = currentValue.g;
+            b.Value.value = currentValue.b;
+            a.Value.value = currentValue.a;
 
-            colorImage.color = currentValue;
+            colorImage.Value.color = currentValue;
         }
     }
 }

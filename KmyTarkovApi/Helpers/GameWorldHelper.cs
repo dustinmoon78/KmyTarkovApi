@@ -156,12 +156,14 @@ namespace KmyTarkovApi.Helpers
 
             public static ExfiltrationPointData Instance => Lazy.Value;
 
-            public readonly RefHelper.FieldRef<ExfiltrationPoint, List<Switch>> RefSwitchs;
+            public readonly RefHelper.FieldRef<ExfiltrationPoint, Il2CppSystem.Collections.Generic.List<Switch>>
+                RefSwitchs;
 
             private ExfiltrationPointData()
             {
                 RefSwitchs =
-                    RefHelper.FieldRef<ExfiltrationPoint, List<Switch>>.Create("_switches");
+                    RefHelper.FieldRef<ExfiltrationPoint, Il2CppSystem.Collections.Generic.List<Switch>>.Create(
+                        "_switches");
             }
         }
     }

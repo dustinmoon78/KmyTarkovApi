@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Reflection;
 using BepInEx;
 using BepInEx.Logging;
 
@@ -45,12 +44,12 @@ namespace KmyTarkovApi
 
             var exeInfo = processModule.FileVersionInfo;
 
-            var gameVersion = new Version(exeInfo.FileMajorPart, exeInfo.ProductMinorPart, exeInfo.ProductBuildPart,
+            var gameVersion = new Version(exeInfo.FileMajorPart, exeInfo.FileMinorPart, exeInfo.FileBuildPart,
                 exeInfo.FilePrivatePart);
 
             GameVersion = gameVersion;
 
-            SPTVersion = GetAkiVersion();
+            SPTVersion = GetSPTVersion();
 
             FikaVersion = GetFikaVersion();
         }
@@ -67,70 +66,16 @@ namespace KmyTarkovApi
             return saveVersion;
         }
 
-        private static Version GetAkiVersion()
+        private static Version GetSPTVersion()
         {
-            if (GameVersionRange("0.12.12.17107", "0.12.12.17349"))
-                return Parse("2.3.0");
-
-            if (GameVersionRange("0.12.12.17349", "0.12.12.18346"))
-                return Parse("2.3.1");
-
-            if (GameVersionRange("0.12.12.18346", "0.12.12.19078"))
-                return Parse("3.0.0");
-
-            if (GameVersionRange("0.12.12.19078", "0.12.12.19428"))
-                return Parse("3.2.1");
-
-            if (GameVersionRange("0.12.12.19428", "0.12.12.19904"))
-                return Parse("3.2.4");
-
-            if (GameVersionRange("0.12.12.19904", "0.12.12.20243"))
-                return Parse("3.2.5");
-
-            if (GameVersionRange("0.12.12.20243", "0.12.12.20765"))
-                return Parse("3.3.0");
-
-            if (GameVersionRange("0.12.12.20765", "0.13.0.21734"))
-                return Parse("3.4.1");
-
-            if (GameVersionRange("0.13.0.21734", "0.13.0.22032"))
-                return Parse("3.5.0");
-
-            if (GameVersionRange("0.13.0.22032", "0.13.0.22173"))
-                return Parse("3.5.1");
-
-            if (GameVersionRange("0.13.0.22173", "0.13.0.22617"))
-                return Parse("3.5.4");
-
-            if (GameVersionRange("0.13.0.22617", "0.13.0.23043"))
-                return Parse("3.5.5");
-
-            if (GameVersionRange("0.13.0.23043", "0.13.0.23399"))
-                return Parse("3.5.6");
-
-            if (GameVersionRange("0.13.0.23399", "0.13.1.25206"))
-                return Parse("3.5.7");
-
-            if (GameVersion > Parse("0.13.0.23399"))
+            if (EFTPlugins.SPTCore != null)
             {
-                if (EFTPlugins.SPTCore != null)
-                {
-                    var version = EFTPlugins.SPTCore.GetType().GetCustomAttribute<BepInPlugin>().Version;
+                var version = MetadataHelper.GetMetadata(EFTPlugins.SPTCore).Version;
 
-                    //Add com.spt-aki.core plugin version in 3.5.8 
-                    if (version < Parse("3.5.8"))
-                    {
-                        Logger.LogError(
-                            "The com.spt-aki.core plugin version incorrect, please do not overwrite aki-core.dll file");
-                    }
-
-                    return version;
-                }
-
-                Logger.LogError("Can't get com.spt-aki.core plugin, please run on Spt Tarkov");
+                return new Version(version.Major, version.Minor, version.Patch);
             }
 
-            Logger.LogError("Unable to get current Aki version, which will cause errors in mod");
+            Logger.LogError("Can't get com.sptushonka.core plugin, please run on SPT 5.0");
 
             return Parse("0.0.0");
         }
@@ -165,7 +110,7 @@ namespace KmyTarkovApi
         }
 
         /// <summary>
-        ///     Aki Version greater or equal Min Version and less Max Version
+        ///     SPT Version greater or equal Min Version and less Max Version
         /// </summary>
         /// <param name="minVersion"></param>
         /// <param name="maxVersion"></param>
@@ -176,7 +121,7 @@ namespace KmyTarkovApi
         }
 
         /// <summary>
-        ///     Aki Version greater or equal Min Version and less Max Version
+        ///     SPT Version greater or equal Min Version and less Max Version
         /// </summary>
         /// <param name="minVersion"></param>
         /// <param name="maxVersion"></param>
@@ -200,7 +145,7 @@ namespace KmyTarkovApi
 
         internal static void WriteVersionLog()
         {
-            var baseVersion = $"GameVersion:{GameVersion} AkiVersion:{SPTVersion}";
+            var baseVersion = $"GameVersion:{GameVersion} SPTVersion:{SPTVersion}";
 
             Logger.LogMessage(EFTPlugins.FikaCore != null ? $"{baseVersion} FikaVersion:{FikaVersion}" : baseVersion);
         }

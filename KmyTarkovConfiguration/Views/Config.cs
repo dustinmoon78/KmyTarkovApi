@@ -2,20 +2,24 @@
 using System.Collections.Generic;
 using System.Linq;
 using BepInEx.Configuration;
+using BepInEx.Unity.IL2CPP.Configuration;
 using HarmonyLib;
+using Il2CppInterop.Runtime.Attributes;
+using KmyTarkovConfiguration.Models;
 using KmyTarkovConfiguration.Views.Components;
 using KmyTarkovConfiguration.Views.Components.Base;
 using KmyTarkovConfiguration.Views.Components.ClassType;
 using KmyTarkovConfiguration.Views.Components.ValueType;
 using UnityEngine;
-#if !UNITY_EDITOR
-using KmyTarkovConfiguration.Models;
-#endif
 
 namespace KmyTarkovConfiguration.Views
 {
     public class Config : MonoBehaviour
     {
+        public Config(IntPtr ptr) : base(ptr)
+        {
+        }
+
         public bool State
         {
             // ReSharper disable once UnusedMember.Global
@@ -30,12 +34,11 @@ namespace KmyTarkovConfiguration.Views
 
         private string _searchName;
 
-#if !UNITY_EDITOR
-
         private ConfigurationModel _configurationModel;
 
         private string ModName => _configurationModel.ModName;
 
+        [HideFromIl2Cpp]
         internal void Init(ConfigurationModel configurationModel)
         {
             _configurationModel = configurationModel;
@@ -110,7 +113,7 @@ namespace KmyTarkovConfiguration.Views
             {
                 if (!string.IsNullOrEmpty(configData.Key))
                 {
-                    var configHeader = Instantiate(EFTConfigurationModel.Instance.PrefabManager.header, transform)
+                    var configHeader = Instantiate(EFTConfigurationModel.Instance.PrefabManager.header.Value, transform)
                         .GetComponent<ConfigHeader>();
 
                     configHeader.Init(ModName, configData.Key, string.Empty, false);
@@ -129,6 +132,15 @@ namespace KmyTarkovConfiguration.Views
             _configurationModel.SettingChanged = UpdateConfigs;
         }
 
+        [HideFromIl2Cpp]
+        private static bool IsAcceptableValue(ConfigModel configData, Type genericTypeDefinition)
+        {
+            var type = configData.AcceptableValueBase?.GetType();
+
+            return type is { IsGenericType: true } && type.GetGenericTypeDefinition() == genericTypeDefinition;
+        }
+
+        [HideFromIl2Cpp]
         private void AddConfig(string section, ConfigModel configData)
         {
             var eftConfigurationModel = EFTConfigurationModel.Instance;
@@ -139,7 +151,7 @@ namespace KmyTarkovConfiguration.Views
 
             if (type == typeof(bool))
             {
-                var configToggle = Instantiate(eftConfigurationModel.PrefabManager.toggle, transform)
+                var configToggle = Instantiate(eftConfigurationModel.PrefabManager.toggle.Value, transform)
                     .GetComponent<ConfigToggle>();
 
                 configToggle.Init(ModName, configData.Key, configData.Description, attributes.Advanced,
@@ -152,7 +164,7 @@ namespace KmyTarkovConfiguration.Views
             {
                 if (attributes.ButtonAction != null)
                 {
-                    var configStringAction = Instantiate(eftConfigurationModel.PrefabManager.stringAction, transform)
+                    var configStringAction = Instantiate(eftConfigurationModel.PrefabManager.stringAction.Value, transform)
                         .GetComponent<ConfigStringAction>();
 
                     configStringAction.Init(ModName, configData.Key, configData.Description, attributes.Advanced,
@@ -165,7 +177,7 @@ namespace KmyTarkovConfiguration.Views
                     if (configData.AcceptableValueBase is AcceptableValueList<string> acceptableValueList)
                     {
                         var configStringDropdown =
-                            Instantiate(eftConfigurationModel.PrefabManager.stringDropdown, transform)
+                            Instantiate(eftConfigurationModel.PrefabManager.stringDropdown.Value, transform)
                                 .GetComponent<ConfigStringDropdown>();
 
                         configStringDropdown.Init(ModName, configData.Key, configData.Description, attributes.Advanced,
@@ -176,7 +188,7 @@ namespace KmyTarkovConfiguration.Views
                     }
                     else
                     {
-                        var configString = Instantiate(eftConfigurationModel.PrefabManager.@string, transform)
+                        var configString = Instantiate(eftConfigurationModel.PrefabManager.@string.Value, transform)
                             .GetComponent<ConfigString>();
 
                         configString.Init(ModName, configData.Key, configData.Description, attributes.Advanced,
@@ -187,11 +199,9 @@ namespace KmyTarkovConfiguration.Views
                     }
                 }
             }
-            else if (configData.AcceptableValueBase != null &&
-                     configData.AcceptableValueBase.GetType().GetGenericTypeDefinition() ==
-                     typeof(AcceptableValueList<>))
+            else if (IsAcceptableValue(configData, typeof(AcceptableValueList<>)))
             {
-                var configEnum = Instantiate(eftConfigurationModel.PrefabManager.@enum, transform)
+                var configEnum = Instantiate(eftConfigurationModel.PrefabManager.@enum.Value, transform)
                     .GetComponent<ConfigEnum>();
 
                 configEnum.Init(ModName, configData.Key, configData.Description, attributes.Advanced,
@@ -203,11 +213,9 @@ namespace KmyTarkovConfiguration.Views
             }
             else if (type == typeof(int))
             {
-                if (configData.AcceptableValueBase != null &&
-                    configData.AcceptableValueBase.GetType().GetGenericTypeDefinition() ==
-                    typeof(AcceptableValueRange<>) && !attributes.HideRange)
+                if (IsAcceptableValue(configData, typeof(AcceptableValueRange<>)) && !attributes.HideRange)
                 {
-                    var configIntSlider = Instantiate(eftConfigurationModel.PrefabManager.intSlider, transform)
+                    var configIntSlider = Instantiate(eftConfigurationModel.PrefabManager.intSlider.Value, transform)
                         .GetComponent<ConfigIntSlider>();
 
                     configIntSlider.Init(ModName, configData.Key, configData.Description, attributes.Advanced,
@@ -220,7 +228,7 @@ namespace KmyTarkovConfiguration.Views
                 }
                 else
                 {
-                    var configInt = Instantiate(eftConfigurationModel.PrefabManager.@int, transform)
+                    var configInt = Instantiate(eftConfigurationModel.PrefabManager.@int.Value, transform)
                         .GetComponent<ConfigInt>();
 
                     configInt.Init(ModName, configData.Key, configData.Description, attributes.Advanced,
@@ -232,11 +240,9 @@ namespace KmyTarkovConfiguration.Views
             }
             else if (type == typeof(float))
             {
-                if (configData.AcceptableValueBase != null &&
-                    configData.AcceptableValueBase.GetType().GetGenericTypeDefinition() ==
-                    typeof(AcceptableValueRange<>) && !attributes.HideRange)
+                if (IsAcceptableValue(configData, typeof(AcceptableValueRange<>)) && !attributes.HideRange)
                 {
-                    var configFloatSlider = Instantiate(eftConfigurationModel.PrefabManager.floatSlider, transform)
+                    var configFloatSlider = Instantiate(eftConfigurationModel.PrefabManager.floatSlider.Value, transform)
                         .GetComponent<ConfigFloatSlider>();
 
                     configFloatSlider.Init(ModName, configData.Key, configData.Description, attributes.Advanced,
@@ -249,7 +255,7 @@ namespace KmyTarkovConfiguration.Views
                 }
                 else
                 {
-                    var configFloat = Instantiate(eftConfigurationModel.PrefabManager.@float, transform)
+                    var configFloat = Instantiate(eftConfigurationModel.PrefabManager.@float.Value, transform)
                         .GetComponent<ConfigFloat>();
 
                     configFloat.Init(ModName, configData.Key, configData.Description, attributes.Advanced,
@@ -261,7 +267,7 @@ namespace KmyTarkovConfiguration.Views
             }
             else if (type == typeof(Vector2))
             {
-                var configVector2 = Instantiate(eftConfigurationModel.PrefabManager.vector2, transform)
+                var configVector2 = Instantiate(eftConfigurationModel.PrefabManager.vector2.Value, transform)
                     .GetComponent<ConfigVector2>();
 
                 configVector2.Init(ModName, configData.Key, configData.Description, attributes.Advanced,
@@ -272,7 +278,7 @@ namespace KmyTarkovConfiguration.Views
             }
             else if (type == typeof(Vector3))
             {
-                var configVector3 = Instantiate(eftConfigurationModel.PrefabManager.vector3, transform)
+                var configVector3 = Instantiate(eftConfigurationModel.PrefabManager.vector3.Value, transform)
                     .GetComponent<ConfigVector3>();
 
                 configVector3.Init(ModName, configData.Key, configData.Description, attributes.Advanced,
@@ -283,7 +289,7 @@ namespace KmyTarkovConfiguration.Views
             }
             else if (type == typeof(Vector4))
             {
-                var configVector4 = Instantiate(eftConfigurationModel.PrefabManager.vector4, transform)
+                var configVector4 = Instantiate(eftConfigurationModel.PrefabManager.vector4.Value, transform)
                     .GetComponent<ConfigVector4>();
 
                 configVector4.Init(ModName, configData.Key, configData.Description, attributes.Advanced,
@@ -294,7 +300,7 @@ namespace KmyTarkovConfiguration.Views
             }
             else if (type == typeof(Quaternion))
             {
-                var configQuaternion = Instantiate(eftConfigurationModel.PrefabManager.quaternion, transform)
+                var configQuaternion = Instantiate(eftConfigurationModel.PrefabManager.quaternion.Value, transform)
                     .GetComponent<ConfigQuaternion>();
 
                 configQuaternion.Init(ModName, configData.Key, configData.Description, attributes.Advanced,
@@ -305,7 +311,7 @@ namespace KmyTarkovConfiguration.Views
             }
             else if (type == typeof(Color))
             {
-                var configColor = Instantiate(eftConfigurationModel.PrefabManager.color, transform)
+                var configColor = Instantiate(eftConfigurationModel.PrefabManager.color.Value, transform)
                     .GetComponent<ConfigColor>();
 
                 configColor.Init(ModName, configData.Key, configData.Description, attributes.Advanced,
@@ -317,7 +323,7 @@ namespace KmyTarkovConfiguration.Views
             else if (type == typeof(KeyboardShortcut))
             {
                 var configKeyboardShortcut =
-                    Instantiate(eftConfigurationModel.PrefabManager.keyboardShortcut, transform)
+                    Instantiate(eftConfigurationModel.PrefabManager.keyboardShortcut.Value, transform)
                         .GetComponent<ConfigKeyboardShortcut>();
 
                 configKeyboardShortcut.Init(ModName, configData.Key, configData.Description, attributes.Advanced,
@@ -328,7 +334,7 @@ namespace KmyTarkovConfiguration.Views
             }
             else if (type.IsEnum)
             {
-                var configEnum = Instantiate(eftConfigurationModel.PrefabManager.@enum, transform)
+                var configEnum = Instantiate(eftConfigurationModel.PrefabManager.@enum.Value, transform)
                     .GetComponent<ConfigEnum>();
 
                 configEnum.Init(ModName, configData.Key, configData.Description, attributes.Advanced,
@@ -339,7 +345,7 @@ namespace KmyTarkovConfiguration.Views
             }
             else if (type.IsPrimitive)
             {
-                var configUnknown = Instantiate(eftConfigurationModel.PrefabManager.unknown, transform)
+                var configUnknown = Instantiate(eftConfigurationModel.PrefabManager.unknown.Value, transform)
                     .GetComponent<ConfigUnknown>();
 
                 configUnknown.Init(ModName, configData.Key, configData.Description, attributes.Advanced,
@@ -350,7 +356,7 @@ namespace KmyTarkovConfiguration.Views
             }
             else if (attributes.CustomToString != null && attributes.CustomToObject != null)
             {
-                var configUnknownCustom = Instantiate(eftConfigurationModel.PrefabManager.unknownCustom, transform)
+                var configUnknownCustom = Instantiate(eftConfigurationModel.PrefabManager.unknownCustom.Value, transform)
                     .GetComponent<ConfigUnknownCustom>();
 
                 configUnknownCustom.Init(ModName, configData.Key, configData.Description, attributes.Advanced,
@@ -361,6 +367,7 @@ namespace KmyTarkovConfiguration.Views
             }
         }
 
+        [HideFromIl2Cpp]
         private void AddConfig(string section, ConfigBase config)
         {
             if (_configDictionary.TryGetValue(section, out var list))
@@ -390,7 +397,5 @@ namespace KmyTarkovConfiguration.Views
 
             _configDictionary.Clear();
         }
-
-#endif
     }
 }

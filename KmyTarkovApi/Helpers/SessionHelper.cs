@@ -1,9 +1,9 @@
 ﻿using System;
-using System.Reflection.Emit;
 using System.Threading.Tasks;
+using BepInEx.Logging;
 using EFT;
-using HarmonyLib;
 using KmyTarkovReflection;
+using SPTushonka.Reflection.Il2Cpp;
 using UnityEngine;
 
 // ReSharper disable UnusedAutoPropertyAccessor.Global
@@ -19,7 +19,7 @@ namespace KmyTarkovApi.Helpers
 
         public static SessionHelper Instance => Lazy.Value;
 
-        public ISession Session { get; private set; }
+        public IEftSession Session { get; private set; }
 
         public TraderSettingsData TraderSettingsHelper => TraderSettingsData.Instance;
 
@@ -36,14 +36,9 @@ namespace KmyTarkovApi.Helpers
         {
             var applicationType = typeof(TarkovApplication);
 
-            CreateBackend = RefHelper.HookRef.Create(applicationType,
-                x => x.IsAsync() && x.ReturnType == typeof(Task) &&
-                     x.ReadMethodBody().ContainsIL(OpCodes.Ldstr,
-                         "_backEnd.Session.GetGlobalConfig+GetClientSettingsConfig"));
+            CreateBackend = RefHelper.HookRef.Create(applicationType, "CreateBackend");
 
-            AfterApplicationLoaded = RefHelper.HookRef.Create(applicationType,
-                x => x.GetParameters().Length == 0 && x.ReturnType == typeof(void) &&
-                     x.ReadMethodBody().ContainsIL(OpCodes.Callvirt, AccessTools.Method(typeof(Action), "Invoke")));
+            AfterApplicationLoaded = RefHelper.HookRef.Create(applicationType, "OnApplicationLoaded");
         }
 
         [EFTHelperHook]
@@ -52,13 +47,9 @@ namespace KmyTarkovApi.Helpers
             CreateBackend.Add(this, nameof(OnCreateBackend));
         }
 
-        private static async void OnCreateBackend(TarkovApplication __instance, Task __result)
+        private static void OnCreateBackend(TarkovApplication __instance, Il2CppSystem.Threading.Tasks.Task __result)
         {
-            await __result;
-
-            var session = __instance.GetClientBackEndSession();
-
-            Instance.Session = session;
+            HookTask.Then(__result, () => Instance.Session = __instance.GetClientBackEndSession());
         }
 
         public class TraderSettingsData
@@ -67,6 +58,9 @@ namespace KmyTarkovApi.Helpers
                 new Lazy<TraderSettingsData>(() => new TraderSettingsData());
 
             public static TraderSettingsData Instance => Lazy.Value;
+
+            private static readonly ManualLogSource Logger =
+                BepInEx.Logging.Logger.CreateLogSource(nameof(TraderSettingsData));
 
             private TraderSettingsData()
             {
@@ -84,7 +78,7 @@ namespace KmyTarkovApi.Helpers
                     var settings = trader.Settings;
 
                     if (settings.Id == traderId)
-                        return settings.GetAvatar();
+                        return settings.GetAvatar().AsManaged();
                 }
 
                 return Task.FromResult<Sprite>(null);
@@ -92,9 +86,16 @@ namespace KmyTarkovApi.Helpers
 
             public async void BindAvatar(string traderId, Action<Sprite> action)
             {
-                var sprite = await GetAvatar(traderId);
+                try
+                {
+                    var sprite = await GetAvatar(traderId);
 
-                action?.Invoke(sprite);
+                    action?.Invoke(sprite);
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogError(ex);
+                }
             }
         }
 
@@ -116,7 +117,7 @@ namespace KmyTarkovApi.Helpers
 
             public float BotHeadShotMult => RefBotHeadShotMult.GetValue(Kill);
 
-            public readonly RefHelper.FieldRef<BackendConfigSettingsClass, object> RefExperience;
+            public readonly RefHelper.FieldRef<GlobalConfiguration, object> RefExperience;
 
             public readonly RefHelper.FieldRef<object, object> RefKill;
 
@@ -132,7 +133,7 @@ namespace KmyTarkovApi.Helpers
 
             private ExperienceData()
             {
-                RefExperience = RefHelper.FieldRef<BackendConfigSettingsClass, object>.Create("Experience");
+                RefExperience = RefHelper.FieldRef<GlobalConfiguration, object>.Create("Experience");
                 RefKill = RefHelper.FieldRef<object, object>.Create(RefExperience.FieldType, "Kill");
                 RefVictimLevelExp = RefHelper.FieldRef<object, int>.Create(RefKill.FieldType, "VictimLevelExp");
                 RefVictimBotLevelExp = RefHelper.FieldRef<object, int>.Create(RefKill.FieldType, "VictimBotLevelExp");
@@ -141,8 +142,7 @@ namespace KmyTarkovApi.Helpers
                 RefBotHeadShotMult = RefHelper.FieldRef<object, float>.Create(RefKill.FieldType, "BotHeadShotMult");
 
                 _refGetKillingBonusPercent = RefHelper.ObjectMethodDelegate<Func<object, int, int>>(
-                    RefTool.GetEftMethod(x => x.GetMethod("GetKillingBonusPercent") != null, RefTool.Public,
-                        x => x.Name == "GetKillingBonusPercent"));
+                    RefKill.FieldType.GetMethod("GetKillingBonusPercent", RefTool.Public));
             }
 
             public int GetBaseExp(int exp, EPlayerSide side, WildSpawnType role, float scavKillExpPenalty,

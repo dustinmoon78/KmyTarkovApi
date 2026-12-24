@@ -1,29 +1,31 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 // ReSharper disable UnusedType.Global
 
 namespace KmyTarkovUtils
 {
-    public class CustomDictionaryConverter<TKey, TValue> : JsonConverter
+    /// <summary>
+    ///     Writes a dictionary as an array of [key, value] pairs, for keys that can't be a JSON property name
+    /// </summary>
+    /// <remarks>
+    ///     For System.Text.Json, the game's Newtonsoft.Json is an IL2CPP library on SPT 5.0 and can't handle .NET objects
+    /// </remarks>
+    public class CustomDictionaryConverter<TKey, TValue> : JsonConverter<IDictionary<TKey, TValue>>
     {
-        public override void WriteJson(JsonWriter writer, object value, JsonSerializer serializer)
+        public override void Write(Utf8JsonWriter writer, IDictionary<TKey, TValue> value,
+            JsonSerializerOptions options)
         {
-            var iDictionary = value as IDictionary<TKey, TValue> ??
-                              throw new Exception(
-                                  $"{value?.GetType()} can't converter to IDictionary<{typeof(TKey)}, {typeof(TValue)}>");
-
             writer.WriteStartArray();
 
-            foreach (var kvp in iDictionary)
+            foreach (var kvp in value)
             {
                 writer.WriteStartArray();
 
-                serializer.Serialize(writer, kvp.Key);
-                serializer.Serialize(writer, kvp.Value);
+                JsonSerializer.Serialize(writer, kvp.Key, options);
+                JsonSerializer.Serialize(writer, kvp.Value, options);
 
                 writer.WriteEndArray();
             }
@@ -31,20 +33,45 @@ namespace KmyTarkovUtils
             writer.WriteEndArray();
         }
 
-        public override object ReadJson(JsonReader reader, Type objectType, object existingValue,
-            JsonSerializer serializer)
+        public override IDictionary<TKey, TValue> Read(ref Utf8JsonReader reader, Type typeToConvert,
+            JsonSerializerOptions options)
         {
-            if (!CanConvert(objectType))
+            Expect(ref reader, JsonTokenType.StartArray);
+
+            var dictionary = new Dictionary<TKey, TValue>();
+
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
             {
-                throw new Exception($"{objectType} can't converter to IDictionary<{typeof(TKey)}, {typeof(TValue)}>");
+                Expect(ref reader, JsonTokenType.StartArray);
+
+                reader.Read();
+                var key = JsonSerializer.Deserialize<TKey>(ref reader, options);
+
+                reader.Read();
+                var value = JsonSerializer.Deserialize<TValue>(ref reader, options);
+
+                reader.Read();
+                Expect(ref reader, JsonTokenType.EndArray);
+
+                dictionary.Add(key!, value);
             }
 
-            return JToken.Load(reader).ToDictionary(x => x[0].ToObject<TKey>(), x => x[1].ToObject<TValue>());
+            return dictionary;
         }
 
-        public override bool CanConvert(Type objectType)
+        private static void Expect(ref Utf8JsonReader reader, JsonTokenType tokenType)
         {
-            return typeof(IDictionary<TKey, TValue>).IsAssignableFrom(objectType);
+            if (reader.TokenType != tokenType)
+            {
+                throw new JsonException(
+                    $"Expected {tokenType} but got {reader.TokenType}, can't converter to IDictionary<{typeof(TKey)}, {typeof(TValue)}>");
+            }
+        }
+
+        public override bool CanConvert(Type typeToConvert)
+        {
+            return typeof(IDictionary<TKey, TValue>).IsAssignableFrom(typeToConvert) &&
+                   typeToConvert.IsAssignableFrom(typeof(Dictionary<TKey, TValue>));
         }
     }
 }

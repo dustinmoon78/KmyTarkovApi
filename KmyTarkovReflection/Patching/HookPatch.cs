@@ -2,20 +2,22 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using System.Reflection.Emit;
+using BepInEx.Logging;
 using HarmonyLib;
 
+// ReSharper disable MemberCanBePrivate.Global
 // ReSharper disable UnusedMember.Global
 
 namespace KmyTarkovReflection.Patching
 {
     public static class HookPatch
     {
-        private static readonly Dictionary<MethodBase, Dictionary<Type, Harmony>>
-            HookDictionary = new Dictionary<MethodBase, Dictionary<Type, Harmony>>();
+        private static readonly object Lock = new object();
 
-        private static readonly Dictionary<MethodBase, MethodInfo>
-            VirtualMethodDictionary = new Dictionary<MethodBase, MethodInfo>();
+        private static readonly ManualLogSource LogSource = Logger.CreateLogSource(nameof(HookPatch));
+
+        private static readonly Dictionary<(MethodBase, MethodInfo, HarmonyPatchType), HookModulePatch>
+            HookDictionary = new Dictionary<(MethodBase, MethodInfo, HarmonyPatchType), HookModulePatch>();
 
         /// <summary>
         ///     Add a Hook Patch by <see cref="Delegate" />
@@ -29,244 +31,71 @@ namespace KmyTarkovReflection.Patching
         public static void Add(MethodBase originalMethod, Delegate hookDelegate,
             HarmonyPatchType patchType = HarmonyPatchType.Postfix)
         {
+            if (hookDelegate == null)
+            {
+                throw new ArgumentNullException(nameof(hookDelegate));
+            }
+
             Add(originalMethod, hookDelegate.Method, patchType);
         }
 
         /// <summary>
         ///     Add a Hook Patch by <see cref="MethodInfo" />
+        ///     <para>Adding the same hook twice does nothing</para>
         /// </summary>
         /// <remarks>It can make your method parameter still output null if Original Method does not exist parameter</remarks>
         /// <param name="originalMethod"></param>
         /// <param name="hookMethod"></param>
-        /// <param name="patchType"></param>
+        /// <param name="patchType">Only Prefix, Postfix and Finalizer exist on IL2CPP</param>
         /// <exception cref="ArgumentNullException"></exception>
+        /// <exception cref="NotSupportedException"></exception>
         /// <exception cref="Exception"></exception>
         public static void Add(MethodBase originalMethod, MethodInfo hookMethod,
             HarmonyPatchType patchType = HarmonyPatchType.Postfix)
         {
-            if (originalMethod == null)
-            {
-                throw new ArgumentNullException(nameof(originalMethod));
-            }
+            Check(originalMethod, hookMethod);
 
-            var originalDeclaringType = originalMethod.DeclaringType;
-
-            if (originalDeclaringType == null)
-            {
-                throw new ArgumentNullException(nameof(originalDeclaringType));
-            }
-
-            if (hookMethod == null)
-            {
-                throw new ArgumentNullException(nameof(hookMethod));
-            }
-
-            var hookDeclaringType = hookMethod.DeclaringType;
-
-            if (hookDeclaringType == null)
-            {
-                throw new ArgumentNullException(nameof(hookDeclaringType));
-            }
-
-            if (!hookMethod.IsStatic)
-            {
-                throw new Exception($"{hookDeclaringType.Name}_{hookMethod.Name} is not Static");
-            }
-
-            var hasHook = HookDictionary.TryGetValue(originalMethod, out var typeDictionary);
-
-            if (!hasHook || !typeDictionary.TryGetValue(hookDeclaringType, out var harmony))
-            {
-                harmony =
-                    new Harmony(
-                        $"Hook_{originalDeclaringType.Name}_{originalMethod.Name}:{hookDeclaringType.Name}_{hookMethod.Name}");
-
-                Patch(harmony, originalMethod, hookMethod, patchType);
-
-                if (!hasHook)
-                {
-                    HookDictionary.Add(originalMethod, new Dictionary<Type, Harmony>
-                    {
-                        { hookDeclaringType, harmony }
-                    });
-                }
-                else
-                {
-                    typeDictionary.Add(hookDeclaringType, harmony);
-                }
-            }
-            else
-            {
-                Patch(harmony, originalMethod, hookMethod, patchType);
-            }
-        }
-
-        private static void Patch(Harmony harmony, MethodBase originalMethod, MethodInfo hookMethod,
-            HarmonyPatchType patchType)
-        {
             switch (patchType)
             {
+                case HarmonyPatchType.Prefix:
+                case HarmonyPatchType.Postfix:
+                case HarmonyPatchType.Finalizer:
+                    break;
                 case HarmonyPatchType.All:
                     throw new Exception("Can't Patch All Type");
-                case HarmonyPatchType.Prefix:
-                    harmony.Patch(originalMethod, prefix: new HarmonyMethod(VirtualMethod(originalMethod, hookMethod)));
-                    break;
-                case HarmonyPatchType.Postfix:
-                    harmony.Patch(originalMethod,
-                        postfix: new HarmonyMethod(VirtualMethod(originalMethod, hookMethod)));
-                    break;
                 case HarmonyPatchType.Transpiler:
-                    harmony.Patch(originalMethod, transpiler: new HarmonyMethod(hookMethod));
-                    break;
-                case HarmonyPatchType.Finalizer:
-                    harmony.Patch(originalMethod,
-                        finalizer: new HarmonyMethod(VirtualMethod(originalMethod, hookMethod)));
-                    break;
-                case HarmonyPatchType.ReversePatch:
-                    harmony.CreateReversePatcher(originalMethod, new HarmonyMethod(hookMethod)).Patch();
-                    break;
                 case HarmonyPatchType.ILManipulator:
-                    harmony.Patch(originalMethod, ilmanipulator: new HarmonyMethod(hookMethod));
-                    break;
+                    throw new NotSupportedException(
+                        $"{Describe(hookMethod)}: {patchType} can't change {Describe(originalMethod)}, game methods are native code on SPT 5.0. Use a prefix or a postfix");
+                case HarmonyPatchType.ReversePatch:
+                    throw new NotSupportedException(
+                        $"{Describe(hookMethod)}: a hook can't be a reverse patch, use a ModulePatch with [PatchReverse]");
                 default:
                     throw new ArgumentOutOfRangeException(nameof(patchType), patchType, null);
             }
-        }
 
-        private static MethodInfo VirtualMethod(MethodBase originalMethod, MethodInfo hookMethod)
-        {
-            var delegateMethodDeclaringType = hookMethod.DeclaringType;
-
-            if (delegateMethodDeclaringType == null)
+            lock (Lock)
             {
-                throw new ArgumentNullException(nameof(delegateMethodDeclaringType));
-            }
+                var key = (originalMethod, hookMethod, patchType);
 
-            if (VirtualMethodDictionary.TryGetValue(hookMethod, out var virtualMethod))
-                return virtualMethod;
-
-            if (!NeedCastParameters(originalMethod, hookMethod, out var validParameters))
-                return hookMethod;
-
-            var validParametersNotNull = validParameters.Where(x => x != null).ToArray();
-
-            var name = $"DTFType_{delegateMethodDeclaringType.Name}_{hookMethod.Name}";
-            var assemblyName = new AssemblyName(name);
-            var assemblyBuilder =
-                AppDomain.CurrentDomain.DefineDynamicAssembly(assemblyName, AssemblyBuilderAccess.RunAndCollect);
-            var moduleBuilder = assemblyBuilder.DefineDynamicModule("module");
-
-            var typeBuilder = moduleBuilder.DefineType(name,
-                TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed);
-
-            var invokeMethod = typeBuilder.DefineMethod(
-                hookMethod.Name,
-                MethodAttributes.HideBySig | MethodAttributes.Static | MethodAttributes.Public,
-                hookMethod.ReturnType, validParametersNotNull.Select(x => x.ParameterType).ToArray());
-
-            var ilGen = invokeMethod.GetILGenerator();
-
-            for (var i = 0; i < validParametersNotNull.Length; i++)
-            {
-                var validParameterNotNull = validParametersNotNull[i];
-
-                invokeMethod.DefineParameter(i + 1, validParameterNotNull.Attributes, validParameterNotNull.Name);
-            }
-
-            for (var i = 0; i < validParameters.Length; i++)
-            {
-                var validParameter = validParameters[i];
-
-                if (validParameter != null)
+                if (!HookDictionary.TryGetValue(key, out var patch))
                 {
-                    ilGen.Emit(OpCodes.Ldarg, i);
+                    patch = HookPatchBuilder.Create(originalMethod, hookMethod, patchType, out var warnings);
+
+                    foreach (var warning in warnings)
+                    {
+                        LogSource.LogWarning(
+                            $"{Describe(hookMethod)}, hooked to {Describe(originalMethod)}: {warning}");
+                    }
+
+                    HookDictionary.Add(key, patch);
                 }
-                else
+
+                if (!patch.IsActive)
                 {
-                    ilGen.Emit(OpCodes.Ldnull);
+                    patch.Enable();
                 }
             }
-
-            ilGen.Emit(OpCodes.Call, hookMethod);
-
-            ilGen.Emit(OpCodes.Ret);
-
-            virtualMethod = typeBuilder.CreateType()
-                .GetMethod(hookMethod.Name, BindingFlags.Static | RefTool.Public);
-
-            VirtualMethodDictionary.Add(hookMethod, virtualMethod);
-
-            return virtualMethod;
-        }
-
-        private static bool NeedCastParameters(MethodBase originalMethod, MethodInfo hookMethod,
-            out ParameterInfo[] validParameters)
-        {
-            var originalDeclaringType = originalMethod.DeclaringType;
-
-            if (originalDeclaringType == null)
-            {
-                throw new ArgumentNullException(nameof(originalDeclaringType));
-            }
-
-            var originalParameters = originalMethod.GetParameters();
-
-            var delegateParameters = hookMethod.GetParameters();
-
-            var hookDelegateParameters = hookMethod.GetParameters();
-
-            var list = new List<ParameterInfo>();
-
-            /*var patchNames = new[]
-            {
-                "__instance",
-                "__originalMethod",
-                "__args",
-                "__result",
-                "__state",
-                "__exception",
-                "__runOriginal"
-            };*/
-
-            for (var i = 0; i < delegateParameters.Length; i++)
-            {
-                var delegateParameter = delegateParameters[i];
-
-                var hookDelegateParameter = hookDelegateParameters[i];
-
-                var parameterName = hookDelegateParameter.Name;
-
-                var isFieldName = parameterName.StartsWith("___", StringComparison.Ordinal);
-
-                var isPatchName = !isFieldName && parameterName.StartsWith("__", StringComparison.Ordinal);
-
-                if ( /*patchNames.Contains(parameterName) ||*/
-                    isPatchName ||
-                    isFieldName &&
-                    originalDeclaringType.GetField(parameterName.Remove(0, 3), AccessTools.all) != null ||
-                    originalParameters.Any(x =>
-                        x.Name == parameterName &&
-                        (x.ParameterType.IsAssignableFrom(hookDelegateParameter.ParameterType) ||
-                         x.ParameterType.IsSubclassOf(hookDelegateParameter.ParameterType))))
-                {
-                    list.Add(delegateParameter);
-                }
-                else
-                {
-                    list.Add(null);
-                }
-            }
-
-            if (list.Contains(null))
-            {
-                validParameters = list.ToArray();
-
-                return true;
-            }
-
-            validParameters = null;
-
-            return false;
         }
 
         /// <summary>
@@ -278,6 +107,11 @@ namespace KmyTarkovReflection.Patching
         /// <exception cref="Exception"></exception>
         public static void Remove(MethodBase originalMethod, Delegate hookDelegate)
         {
+            if (hookDelegate == null)
+            {
+                throw new ArgumentNullException(nameof(hookDelegate));
+            }
+
             Remove(originalMethod, hookDelegate.Method);
         }
 
@@ -290,16 +124,28 @@ namespace KmyTarkovReflection.Patching
         /// <exception cref="Exception"></exception>
         public static void Remove(MethodBase originalMethod, MethodInfo hookMethod)
         {
+            Check(originalMethod, hookMethod);
+
+            lock (Lock)
+            {
+                foreach (var pair in HookDictionary.Where(x =>
+                             x.Key.Item1 == originalMethod && x.Key.Item2 == hookMethod && x.Value.IsActive))
+                {
+                    pair.Value.Disable();
+                }
+            }
+        }
+
+        private static void Check(MethodBase originalMethod, MethodInfo hookMethod)
+        {
             if (originalMethod == null)
             {
                 throw new ArgumentNullException(nameof(originalMethod));
             }
 
-            var originalDeclaringType = originalMethod.DeclaringType;
-
-            if (originalDeclaringType == null)
+            if (originalMethod.DeclaringType == null)
             {
-                throw new ArgumentNullException(nameof(originalDeclaringType));
+                throw new ArgumentNullException(nameof(originalMethod.DeclaringType));
             }
 
             if (hookMethod == null)
@@ -307,23 +153,20 @@ namespace KmyTarkovReflection.Patching
                 throw new ArgumentNullException(nameof(hookMethod));
             }
 
-            var hookDeclaringType = hookMethod.DeclaringType;
-
-            if (hookDeclaringType == null)
+            if (hookMethod.DeclaringType == null)
             {
-                throw new ArgumentNullException(nameof(hookDeclaringType));
+                throw new ArgumentNullException(nameof(hookMethod.DeclaringType));
             }
 
             if (!hookMethod.IsStatic)
             {
-                throw new Exception($"{hookDeclaringType.Name}_{hookMethod.Name} is not Static");
+                throw new Exception($"{hookMethod.DeclaringType.Name}_{hookMethod.Name} is not Static");
             }
+        }
 
-            if (HookDictionary.TryGetValue(originalMethod, out var typeDictionary) &&
-                typeDictionary.TryGetValue(hookDeclaringType, out var harmony))
-            {
-                harmony.Unpatch(originalMethod, hookMethod);
-            }
+        private static string Describe(MethodBase method)
+        {
+            return $"{method.DeclaringType?.FullName}.{method.Name}";
         }
     }
 }

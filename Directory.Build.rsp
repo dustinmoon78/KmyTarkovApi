@@ -1,0 +1,2 @@
+# Read by every dotnet build / msbuild command in this repository. Builds Release unless -c says otherwise.
+-p:Configuration=Release

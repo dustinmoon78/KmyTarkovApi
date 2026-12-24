@@ -1,14 +1,19 @@
-﻿using TMPro;
-using UnityEngine;
-#if !UNITY_EDITOR
+﻿using System;
+using Il2CppInterop.Runtime.Attributes;
+using Il2CppInterop.Runtime.InteropTypes.Fields;
 using KmyTarkovConfiguration.Models;
-#endif
+using TMPro;
+using UnityEngine;
 
 namespace KmyTarkovConfiguration.Views
 {
     public class Description : MonoBehaviour
     {
-        [SerializeField] private TMP_Text description;
+        public Description(IntPtr ptr) : base(ptr)
+        {
+        }
+
+        [Il2CppFieldName(nameof(description))] private Il2CppReferenceField<TMP_Text> description;
 
         private void Update()
         {
@@ -17,17 +22,13 @@ namespace KmyTarkovConfiguration.Views
 
         private void UpdatePosition()
         {
-#if !UNITY_EDITOR
-
             transform.position = (Vector2)Input.mousePosition +
                                  SettingsModel.Instance.KeyDescriptionPositionOffset.Value;
-
-#endif
         }
 
         public void Enable(string text)
         {
-            description.text = text;
+            description.Value.text = text;
             UpdatePosition();
             gameObject.SetActive(true);
         }

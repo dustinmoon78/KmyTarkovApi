@@ -1,31 +1,37 @@
 ﻿using System;
+using Il2CppInterop.Runtime.Attributes;
+using Il2CppInterop.Runtime.InteropTypes.Fields;
 using KmyTarkovConfiguration.Views.Components.Base;
 using TMPro;
-using UnityEngine;
-using UnityEngine.Events;
 
 namespace KmyTarkovConfiguration.Views.Components.ClassType
 {
-    public class ConfigString : ConfigGetValue<string>
+    public class ConfigString : ConfigGetValue
     {
-        [SerializeField] private TMP_InputField stringValue;
+        public ConfigString(IntPtr ptr) : base(ptr)
+        {
+        }
 
+        [Il2CppFieldName(nameof(stringValue))] private Il2CppReferenceField<TMP_InputField> stringValue;
+
+        [HideFromIl2Cpp]
         public override void Init(string modName, string configNameKey, string descriptionNameKey, bool isAdvanced,
-            bool readOnly, string defaultValue, Action<string> onValueChanged, bool hideReset,
-            Func<string> currentValue)
+            bool readOnly, object defaultValue, Action<object> onValueChanged, bool hideReset,
+            Func<object> currentValue)
         {
             base.Init(modName, configNameKey, descriptionNameKey, isAdvanced, readOnly, defaultValue, onValueChanged,
                 hideReset, currentValue);
 
-            stringValue.onEndEdit.AddListener(new UnityAction<string>(onValueChanged));
-            stringValue.readOnly = readOnly;
+            stringValue.Value.onEndEdit.AddListener(value => onValueChanged(value));
+            stringValue.Value.readOnly = readOnly;
         }
 
+        [HideFromIl2Cpp]
         public override void UpdateCurrentValue()
         {
-            var currentValue = GetValue();
+            var currentValue = GetValue<string>();
 
-            stringValue.text = currentValue;
+            stringValue.Value.text = currentValue;
         }
     }
 }

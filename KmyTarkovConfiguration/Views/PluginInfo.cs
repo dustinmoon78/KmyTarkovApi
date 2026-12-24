@@ -1,18 +1,25 @@
 ﻿using System;
+using Il2CppInterop.Runtime.Attributes;
+using Il2CppInterop.Runtime.InteropTypes.Fields;
 using KmyTarkovConfiguration.Helpers;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using Version = SemanticVersioning.Version;
 
 namespace KmyTarkovConfiguration.Views
 {
     public class PluginInfo : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler
     {
+        public PluginInfo(IntPtr ptr) : base(ptr)
+        {
+        }
+
         public bool IsOn
         {
-            get => toggle.isOn;
-            set => toggle.isOn = value;
+            get => toggle.Value.isOn;
+            set => toggle.Value.isOn = value;
         }
 
         public bool isCore;
@@ -29,29 +36,29 @@ namespace KmyTarkovConfiguration.Views
 
         private Version _modVersion;
 
-        [SerializeField] private Image background;
+        [Il2CppFieldName(nameof(background))] private Il2CppReferenceField<Image> background;
 
-        [SerializeField] private Image icon;
+        [Il2CppFieldName(nameof(icon))] private Il2CppReferenceField<Image> icon;
 
-        [SerializeField] private TMP_Text pluginName;
+        [Il2CppFieldName(nameof(pluginName))] private Il2CppReferenceField<TMP_Text> pluginName;
 
-        [SerializeField] private TMP_Text version;
+        [Il2CppFieldName(nameof(version))] private Il2CppReferenceField<TMP_Text> version;
 
-        [SerializeField] private TMP_Text downloads;
+        [Il2CppFieldName(nameof(downloads))] private Il2CppReferenceField<TMP_Text> downloads;
 
-        [SerializeField] private Button mod;
+        [Il2CppFieldName(nameof(mod))] private Il2CppReferenceField<Button> mod;
 
-        [SerializeField] private Button modDownload;
+        [Il2CppFieldName(nameof(modDownload))] private Il2CppReferenceField<Button> modDownload;
 
-        [SerializeField] private Toggle toggle;
+        [Il2CppFieldName(nameof(toggle))] private Il2CppReferenceField<Toggle> toggle;
 
         private bool _isPointer;
 
         private void Start()
         {
-            toggle.group = toggleGroup;
+            toggle.Value.group = toggleGroup;
 
-            toggle.onValueChanged.AddListener(value =>
+            toggle.Value.onValueChanged.AddListener(value =>
             {
                 if (value)
                 {
@@ -66,7 +73,7 @@ namespace KmyTarkovConfiguration.Views
 
             if (hasModURL)
             {
-                mod.onClick.AddListener(() => Application.OpenURL(modURL));
+                mod.Value.onClick.AddListener(() => Application.OpenURL(modURL));
             }
 
             if (fistPluginInfo)
@@ -81,15 +88,15 @@ namespace KmyTarkovConfiguration.Views
 
         private void UpdateLocalized()
         {
-            pluginName.text = LocalizedHelper.Localized(modName);
+            pluginName.Value.text = LocalizedHelper.Localized(modName);
         }
 
         private void Pressed()
         {
-            background.color = new Color(0.772549f, 0.7647059f, 0.6980392f, 0.7333333f);
-            pluginName.color = Color.black;
-            downloads.color = Color.black;
-            modDownload.colors = new ColorBlock
+            background.Value.color = new Color(0.772549f, 0.7647059f, 0.6980392f, 0.7333333f);
+            pluginName.Value.color = Color.black;
+            downloads.Value.color = Color.black;
+            modDownload.Value.colors = new ColorBlock
             {
                 normalColor = Color.black,
                 highlightedColor = new Color(0.9607843f, 0.9607843f, 0.9607843f),
@@ -103,15 +110,15 @@ namespace KmyTarkovConfiguration.Views
 
         private void Selected()
         {
-            background.color = new Color(0.8897059f, 0.8835083f, 0.8308283f, 0.172f);
+            background.Value.color = new Color(0.8897059f, 0.8835083f, 0.8308283f, 0.172f);
         }
 
         private void Disabled()
         {
-            background.color = Color.black;
-            pluginName.color = Color.white;
-            downloads.color = Color.white;
-            modDownload.colors = new ColorBlock
+            background.Value.color = Color.black;
+            pluginName.Value.color = Color.white;
+            downloads.Value.color = Color.white;
+            modDownload.Value.colors = new ColorBlock
             {
                 normalColor = Color.white,
                 highlightedColor = new Color(0.9607843f, 0.9607843f, 0.9607843f),
@@ -123,34 +130,36 @@ namespace KmyTarkovConfiguration.Views
             };
         }
 
+        [HideFromIl2Cpp]
         public void Init(Version modVersion)
         {
             _modVersion = modVersion;
 
-            version.text = modVersion.ToString();
+            version.Value.text = modVersion?.ToString();
         }
 
         public void BindIcon(Sprite modIcon)
         {
-            icon.sprite = modIcon;
+            icon.Value.sprite = modIcon;
         }
 
         public void BindURL(string modDownloadURL)
         {
-            modDownload.onClick.AddListener(() => Application.OpenURL(modDownloadURL));
+            modDownload.Value.onClick.AddListener(() => Application.OpenURL(modDownloadURL));
         }
 
         public void BindDownloads(int modDownloads)
         {
-            downloads.text = modDownloads.ToString();
+            downloads.Value.text = modDownloads.ToString();
         }
 
+        [HideFromIl2Cpp]
         public void BindVersion(Version modVersion)
         {
-            if (modVersion > _modVersion)
+            if (_modVersion != null && modVersion > _modVersion)
             {
-                toggle.onValueChanged.AddListener(value =>
-                    version.text =
+                toggle.Value.onValueChanged.AddListener(value =>
+                    version.Value.text =
                         $"<color=yellow>{_modVersion}</color><color={(value ? "black" : "white")}><</color><color=green>{modVersion}</color>");
             }
         }

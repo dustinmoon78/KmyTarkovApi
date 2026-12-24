@@ -5,6 +5,7 @@ using System.Linq;
 using BepInEx;
 using BepInEx.Configuration;
 using KmyTarkovConfiguration.Attributes;
+using Version = SemanticVersioning.Version;
 
 namespace KmyTarkovConfiguration.Models
 {

@@ -1,7 +1,6 @@
 ﻿#if !UNITY_EDITOR
 
 using System.IO;
-using System.Threading;
 using BepInEx;
 using BepInEx.Logging;
 
@@ -14,7 +13,9 @@ namespace KmyTarkovConfiguration
 
         private readonly TextWriter _logWriter;
 
-        private readonly Timer _flushTimer;
+        private readonly System.Threading.Timer _flushTimer;
+
+        public LogLevel LogLevelFilter => LogLevel.All;
 
         //Modify from BepInEx.Core.Logging.DiskLogListener
         public EFTDiskLogListener(string localPath, bool appendLog = false)
@@ -40,24 +41,32 @@ namespace KmyTarkovConfiguration
 
                 Logger.LogWarning($"Couldn't open log file '{localPath}' for writing, trying another...");
 
-                localPath = $"{fileNameWithoutExtension}.{counter++}.{extension}";
+                localPath = $"{fileNameWithoutExtension}.{counter++}{extension}";
             }
 
             _logWriter = TextWriter.Synchronized(new StreamWriter(fileStream, Utility.UTF8NoBom));
 
-            _flushTimer = new Timer(o => _logWriter?.Flush(), null, 2000, 2000);
+            _flushTimer = new System.Threading.Timer(o => _logWriter?.Flush(), null, 2000, 2000);
         }
 
         public void LogEvent(object sender, LogEventArgs eventArgs)
         {
-            _logWriter.WriteLine(eventArgs.ToString());
+            _logWriter?.WriteLine(eventArgs.ToString());
         }
 
         public void Dispose()
         {
             _flushTimer?.Dispose();
-            _logWriter?.Flush();
-            _logWriter?.Dispose();
+
+            try
+            {
+                _logWriter?.Flush();
+                _logWriter?.Dispose();
+            }
+            catch (System.ObjectDisposedException)
+            {
+                //Disposed twice, by BepInEx and by the finalizer
+            }
         }
 
         ~EFTDiskLogListener()

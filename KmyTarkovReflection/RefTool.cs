@@ -4,8 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
-using BepInEx;
-using BepInEx.Bootstrap;
+using BepInEx.Unity.IL2CPP;
 using EFT;
 using HarmonyLib;
 
@@ -16,7 +15,13 @@ namespace KmyTarkovReflection
 {
     public static class RefTool
     {
-        public static readonly Type[] EftTypes = typeof(AbstractGame).Assembly.GetTypes();
+        private static readonly Lazy<Type[]> LazyEftTypes =
+            new Lazy<Type[]>(() => GetLoadableTypes(typeof(AbstractGame).Assembly));
+
+        /// <summary>
+        ///     All types of the game assembly, loading them takes a moment the first time
+        /// </summary>
+        public static Type[] EftTypes => LazyEftTypes.Value;
 
         public static Assembly[] Assemblies => AppDomain.CurrentDomain.GetAssemblies();
 
@@ -38,6 +43,18 @@ namespace KmyTarkovReflection
         public const BindingFlags DeclaredStatic = BindingFlags.DeclaredOnly | BindingFlags.Static;
 
         #endregion
+
+        private static Type[] GetLoadableTypes(Assembly assembly)
+        {
+            try
+            {
+                return assembly.GetTypes();
+            }
+            catch (ReflectionTypeLoadException ex)
+            {
+                return ex.Types.Where(x => x != null).ToArray();
+            }
+        }
 
         #region GetAssembly
 
@@ -184,7 +201,8 @@ namespace KmyTarkovReflection
                 throw new ArgumentNullException(nameof(methodBase));
             }
 
-            return methodBase.IsDefined(typeof(AsyncStateMachineAttribute));
+            return methodBase.IsDefined(typeof(AsyncStateMachineAttribute)) ||
+                   GetInteropAsyncTypes(methodBase).Length > 0;
         }
 
         /// <summary>
@@ -217,10 +235,37 @@ namespace KmyTarkovReflection
                 throw new ArgumentNullException(nameof(methodBase));
             }
 
-            var asyncAttribute = methodBase.GetCustomAttribute<AsyncStateMachineAttribute>() ??
-                                 throw new Exception($"{methodBase.Name} is not Async Method");
+            var asyncAttribute = methodBase.GetCustomAttribute<AsyncStateMachineAttribute>();
+            if (asyncAttribute != null)
+                return asyncAttribute.StateMachineType;
 
-            return asyncAttribute.StateMachineType;
+            var asyncTypes = GetInteropAsyncTypes(methodBase);
+
+            switch (asyncTypes.Length)
+            {
+                case 0:
+                    throw new Exception($"{methodBase.Name} is not Async Method");
+                case 1:
+                    return asyncTypes[0];
+                default:
+                    throw new Exception(
+                        $"{methodBase.Name} has more than one Async overload, find the right one of {string.Join(", ", asyncTypes.Select(x => x.Name))} yourself");
+            }
+        }
+
+        /// <summary>
+        ///     The interop drops <see cref="AsyncStateMachineAttribute" />, but it keeps the state machine as a nested type
+        ///     with the name of the method
+        /// </summary>
+        private static Type[] GetInteropAsyncTypes(MethodBase methodBase)
+        {
+            var declaringType = methodBase.DeclaringType;
+            if (declaringType == null || !InteropField.IsInteropType(declaringType) || declaringType.IsGenericType)
+                return Type.EmptyTypes;
+
+            return declaringType.GetNestedTypes(AccessTools.all)
+                .Where(x => x.Name.StartsWith($"_{methodBase.Name}_d__", StringComparison.Ordinal) &&
+                            InteropField.Find(x, "__t__builder", true) != null).ToArray();
         }
 
         #region GetAsyncMoveNext
@@ -247,7 +292,7 @@ namespace KmyTarkovReflection
         /// <exception cref="Exception"></exception>
         public static MethodInfo GetAsyncMoveNext(Type type)
         {
-            if (!type.IsValueType)
+            if (!type.IsValueType && !InteropField.IsInteropType(type))
             {
                 throw new Exception($"{type.Name} is not Struct");
             }
@@ -287,13 +332,20 @@ namespace KmyTarkovReflection
                 throw new ArgumentNullException(nameof(declaringType));
             }
 
-            return declaringType.GetMethods(DeclaredStatic | NonPublic)
-                .Where(x => x.IsAssembly && x.Name.StartsWith($"<{methodBase.Name}>")).ToArray();
+            return declaringType.GetMethods(DeclaredStatic | NonPublic | Public)
+                .Where(x => x.IsAssembly && x.Name.StartsWith($"<{methodBase.Name}>", StringComparison.Ordinal) ||
+                            InteropField.IsInteropType(declaringType) &&
+                            (x.Name.StartsWith($"_{methodBase.Name}_b__", StringComparison.Ordinal) ||
+                             x.Name.StartsWith($"_{methodBase.Name}_g__", StringComparison.Ordinal))).ToArray();
         }
 
         /// <summary>
         ///     <see cref="PatchProcessor.ReadMethodBody(MethodBase)" />
         /// </summary>
+        /// <remarks>
+        ///     Only useful for .NET methods, like those of other plugins. Game methods are native code on SPT 5.0, their
+        ///     body here is nothing but the call into the game
+        /// </remarks>
         /// <param name="methodBase"></param>
         /// <param name="realMethod"></param>
         /// <returns></returns>
@@ -367,16 +419,20 @@ namespace KmyTarkovReflection
         /// <summary>
         ///     Try Find BepInEx Plugin <see cref="Type" />
         /// </summary>
+        /// <remarks>
+        ///     BepInEx adds a plugin right before it loads it. To see an optional plugin in Load(), put a soft
+        ///     BepInDependency on your own plugin
+        /// </remarks>
         /// <param name="pluginGUID"></param>
         /// <param name="plugin"></param>
         /// <returns></returns>
-        public static bool TryGetPlugin(string pluginGUID, out BaseUnityPlugin plugin)
+        public static bool TryGetPlugin(string pluginGUID, out BasePlugin plugin)
         {
-            var hasPluginInfo = Chainloader.PluginInfos.TryGetValue(pluginGUID, out var pluginInfo);
+            plugin = IL2CPPChainloader.Instance.Plugins.TryGetValue(pluginGUID, out var pluginInfo)
+                ? pluginInfo.Instance as BasePlugin
+                : null;
 
-            plugin = hasPluginInfo ? pluginInfo.Instance : null;
-
-            return hasPluginInfo;
+            return plugin != null;
         }
 
         #region GetPluginType
@@ -388,7 +444,7 @@ namespace KmyTarkovReflection
         /// <param name="typePath"></param>
         /// <returns></returns>
         /// <exception cref="ArgumentNullException"></exception>
-        public static Type GetPluginType(BaseUnityPlugin plugin, string typePath)
+        public static Type GetPluginType(BasePlugin plugin, string typePath)
         {
             if (plugin == null)
             {
@@ -405,7 +461,7 @@ namespace KmyTarkovReflection
         /// <param name="typePredicate"></param>
         /// <returns></returns>
         /// <exception cref="ArgumentNullException"></exception>
-        public static Type GetPluginType(BaseUnityPlugin plugin, Func<Type, bool> typePredicate)
+        public static Type GetPluginType(BasePlugin plugin, Func<Type, bool> typePredicate)
         {
             if (plugin == null)
             {
@@ -427,7 +483,7 @@ namespace KmyTarkovReflection
         /// <param name="pluginType"></param>
         /// <returns></returns>
         /// <exception cref="ArgumentNullException"></exception>
-        public static bool TryGetPluginType(BaseUnityPlugin plugin, string typePath, out Type pluginType)
+        public static bool TryGetPluginType(BasePlugin plugin, string typePath, out Type pluginType)
         {
             if (plugin == null)
             {
@@ -447,7 +503,7 @@ namespace KmyTarkovReflection
         /// <param name="pluginType"></param>
         /// <returns></returns>
         /// <exception cref="ArgumentNullException"></exception>
-        public static bool TryGetPluginType(BaseUnityPlugin plugin, Func<Type, bool> typePredicate, out Type pluginType)
+        public static bool TryGetPluginType(BasePlugin plugin, Func<Type, bool> typePredicate, out Type pluginType)
         {
             if (plugin == null)
             {

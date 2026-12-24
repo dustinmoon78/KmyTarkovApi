@@ -20,17 +20,22 @@ namespace KmyTarkovApi.Helpers
         /// </summary>
         public readonly RefHelper.HookRef Init;
 
+        /// <summary>
+        ///     Init Action of the environments with a video background, they don't call <see cref="Init" />
+        /// </summary>
+        public readonly RefHelper.HookRef VideoInit;
+
         private EnvironmentUIRootHelper()
         {
-            var environmentUIRootType = typeof(EnvironmentUIRoot);
-
-            Init = RefHelper.HookRef.Create(environmentUIRootType, "Init");
+            Init = RefHelper.HookRef.Create(typeof(EnvironmentUIRoot), "Init");
+            VideoInit = RefHelper.HookRef.Create(typeof(VideoEnvironmentUIRoot), "Init");
         }
 
         [EFTHelperHook]
         private void Hook()
         {
             Init.Add(this, nameof(OnInit));
+            VideoInit.Add(this, nameof(OnInit));
         }
 
         private static void OnInit(EnvironmentUIRoot __instance)

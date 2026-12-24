@@ -1,63 +1,66 @@
 ﻿using System;
 using System.Collections;
 using System.Linq;
-using BepInEx.Configuration;
+using BepInEx;
+using BepInEx.Unity.IL2CPP.Configuration;
+using Il2CppInterop.Runtime.Attributes;
+using Il2CppInterop.Runtime.InteropTypes.Fields;
 using KmyTarkovConfiguration.Helpers;
+using KmyTarkovConfiguration.Models;
 using KmyTarkovConfiguration.Views.Components.Base;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-#if !UNITY_EDITOR
-using KmyTarkovConfiguration.Models;
-#endif
 
 namespace KmyTarkovConfiguration.Views.Components.ValueType
 {
-    public class ConfigKeyboardShortcut : ConfigGetValue<KeyboardShortcut>
+    public class ConfigKeyboardShortcut : ConfigGetValue
     {
+        public ConfigKeyboardShortcut(IntPtr ptr) : base(ptr)
+        {
+        }
+
         private const string ClearNameKey = "Clear";
 
         private const string PressNameKey = "Press";
 
-        [SerializeField] private Button bind;
+        [Il2CppFieldName(nameof(bind))] private Il2CppReferenceField<Button> bind;
 
-        [SerializeField] private TMP_Text bindName;
+        [Il2CppFieldName(nameof(bindName))] private Il2CppReferenceField<TMP_Text> bindName;
 
-        [SerializeField] private Button clear;
+        [Il2CppFieldName(nameof(clear))] private Il2CppReferenceField<Button> clear;
 
-        [SerializeField] private TMP_Text clearName;
+        [Il2CppFieldName(nameof(clearName))] private Il2CppReferenceField<TMP_Text> clearName;
 
         private static readonly KeyCode[] AllKeyCodes =
-            KeyboardShortcut.AllKeyCodes.Where(x => x != KeyCode.None && x != KeyCode.Mouse0).ToArray();
+            UnityInput.Current.SupportedKeyCodes.Where(x => x != KeyCode.None && x != KeyCode.Mouse0).ToArray();
 
+        [HideFromIl2Cpp]
         public override void Init(string modName, string configNameKey, string descriptionNameKey, bool isAdvanced,
-            bool readOnly, KeyboardShortcut defaultValue, Action<KeyboardShortcut> onValueChanged, bool hideReset,
-            Func<KeyboardShortcut> currentValue)
+            bool readOnly, object defaultValue, Action<object> onValueChanged, bool hideReset,
+            Func<object> currentValue)
         {
             base.Init(modName, configNameKey, descriptionNameKey, isAdvanced, readOnly, defaultValue, onValueChanged,
                 hideReset, currentValue);
 
-            bind.onClick.AddListener(() => StartCoroutine(Bind(onValueChanged)));
-            bind.interactable = !readOnly;
+            bind.Value.onClick.AddListener(() => StartCoroutine(Bind(onValueChanged)));
+            bind.Value.interactable = !readOnly;
 
-            clear.onClick.AddListener(() =>
+            clear.Value.onClick.AddListener(() =>
             {
                 onValueChanged(KeyboardShortcut.Empty);
 
-                bindName.text = KeyboardShortcut.Empty.ToString();
+                bindName.Value.text = KeyboardShortcut.Empty.ToString();
             });
-            clear.interactable = !readOnly;
+            clear.Value.interactable = !readOnly;
         }
 
-        private IEnumerator Bind(Action<KeyboardShortcut> onValueChanged)
+        [HideFromIl2Cpp]
+        private IEnumerator Bind(Action<object> onValueChanged)
         {
             var bindKeyCode = KeyCode.None;
 
-#if !UNITY_EDITOR
-
-            bindName.text = LocalizedHelper.Localized(EFTConfigurationModel.Instance.ModName, PressNameKey);
-
-#endif
+            bindName.Value.text = LocalizedHelper.Localized(EFTConfigurationModel.Instance.ModName, PressNameKey);
 
             while (bindKeyCode == KeyCode.None)
             {
@@ -69,30 +72,27 @@ namespace KmyTarkovConfiguration.Views.Components.ValueType
                     }
                 }
 
-                yield return new WaitForEndOfFrame();
+                yield return null;
             }
 
             onValueChanged(new KeyboardShortcut(bindKeyCode));
 
-            bindName.text = bindKeyCode.ToString();
+            bindName.Value.text = bindKeyCode.ToString();
         }
 
+        [HideFromIl2Cpp]
         public override void UpdateCurrentValue()
         {
-            var currentValue = GetValue();
+            var currentValue = GetValue<KeyboardShortcut>();
 
-            bindName.text = currentValue.ToString();
+            bindName.Value.text = currentValue.ToString();
         }
 
         protected override void UpdateLocalized()
         {
             base.UpdateLocalized();
 
-#if !UNITY_EDITOR
-
-            clearName.text = LocalizedHelper.Localized(EFTConfigurationModel.Instance.ModName, ClearNameKey);
-
-#endif
+            clearName.Value.text = LocalizedHelper.Localized(EFTConfigurationModel.Instance.ModName, ClearNameKey);
         }
     }
 }

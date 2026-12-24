@@ -1,6 +1,7 @@
-﻿using System.Reflection;
-using BepInEx;
+﻿using System.IO;
+using System.Reflection;
 using BepInEx.Logging;
+using BepInEx.Unity.IL2CPP;
 using KmyTarkovReflection;
 
 // ReSharper disable NotAccessedField.Global
@@ -12,73 +13,93 @@ namespace KmyTarkovApi
         private static readonly ManualLogSource Logger = BepInEx.Logging.Logger.CreateLogSource(nameof(EFTPlugins));
 
         /// <summary>
-        ///     com.spt-aki.core
+        ///     com.sptushonka.core
         /// </summary>
-        public static readonly BaseUnityPlugin SPTCore;
+        public static readonly BasePlugin SPTCore;
 
         /// <summary>
-        ///     com.spt-aki.custom
+        ///     com.sptushonka.custom
         /// </summary>
-        public static readonly BaseUnityPlugin SPTCustom;
+        public static readonly BasePlugin SPTCustom;
 
         /// <summary>
-        ///     com.spt-aki.debugging
+        ///     com.sptushonka.debugging
         /// </summary>
-        public static readonly BaseUnityPlugin SPTDebugging;
+        public static readonly BasePlugin SPTDebugging;
 
         /// <summary>
-        ///     com.spt-aki.singleplayer
+        ///     com.sptushonka.singleplayer
         /// </summary>
-        public static readonly BaseUnityPlugin SPTSinglePlayer;
+        public static readonly BasePlugin SPTSinglePlayer;
 
         /// <summary>
         ///     com.fika.core
         /// </summary>
-        public static readonly BaseUnityPlugin FikaCore;
+        public static readonly BasePlugin FikaCore;
 
         /// <summary>
-        ///     Aki.Common.dll
+        ///     SPTushonka.Common.dll
         /// </summary>
         public static readonly Assembly SPTCommon;
 
         /// <summary>
-        ///     Aki.Reflection.dll
+        ///     SPTushonka.Reflection.dll
         /// </summary>
         public static readonly Assembly SPTReflection;
 
         static EFTPlugins()
         {
-            if (!RefTool.TryGetPlugin("com.SPT.core", out SPTCore))
+            if (!RefTool.TryGetPlugin("com.sptushonka.core", out SPTCore))
             {
-                Logger.LogWarning("Can't get com.SPT.core plugin(spt-core.dll)");
+                Logger.LogWarning("Can't get com.sptushonka.core plugin(SPTushonka.Core.dll)");
             }
 
-            if (!RefTool.TryGetPlugin("com.SPT.custom", out SPTCustom))
+            if (!RefTool.TryGetPlugin("com.sptushonka.custom", out SPTCustom))
             {
-                Logger.LogWarning("Can't get ccom.SPT.custom plugin(spt-custom.dll)");
+                Logger.LogWarning("Can't get com.sptushonka.custom plugin(SPTushonka.Custom.dll)");
             }
 
-            if (!RefTool.TryGetPlugin("com.SPT.debugging", out SPTDebugging))
+            if (!RefTool.TryGetPlugin("com.sptushonka.debugging", out SPTDebugging))
             {
-                Logger.LogWarning("Can't get com.SPT.debugging plugin(spt-debugging.dll)");
+                Logger.LogWarning("Can't get com.sptushonka.debugging plugin(SPTushonka.Debugging.dll)");
             }
 
-            if (!RefTool.TryGetPlugin("com.SPT.singleplayer", out SPTSinglePlayer))
+            if (!RefTool.TryGetPlugin("com.sptushonka.singleplayer", out SPTSinglePlayer))
             {
-                Logger.LogWarning("Can't get com.SPT.singleplayer plugin(spt-singleplayer.dll)");
+                Logger.LogWarning("Can't get com.sptushonka.singleplayer plugin(SPTushonka.SinglePlayer.dll)");
             }
 
             RefTool.TryGetPlugin("com.fika.core", out FikaCore);
 
-            if (!RefTool.TryGetAssembly("spt-common", out SPTCommon))
+            if (!TryLoadAssembly("SPTushonka.Common", out SPTCommon))
             {
-                Logger.LogWarning("Can't get spt-common.dll");
+                Logger.LogWarning("Can't get SPTushonka.Common.dll");
             }
 
-            if (!RefTool.TryGetAssembly("spt-reflection", out SPTReflection))
+            if (!TryLoadAssembly("SPTushonka.Reflection", out SPTReflection))
             {
-                Logger.LogWarning("Can't get spt-reflection.dll");
+                Logger.LogWarning("Can't get SPTushonka.Reflection.dll");
             }
+        }
+
+        /// <summary>
+        ///     .NET loads an assembly when something uses it for the first time, which may not have happened yet
+        /// </summary>
+        private static bool TryLoadAssembly(string name, out Assembly assembly)
+        {
+            if (RefTool.TryGetAssembly(name, out assembly))
+                return true;
+
+            try
+            {
+                assembly = Assembly.Load(name);
+            }
+            catch (IOException)
+            {
+                return false;
+            }
+
+            return assembly != null;
         }
     }
 }

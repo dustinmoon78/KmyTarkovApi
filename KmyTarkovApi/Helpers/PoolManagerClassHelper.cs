@@ -1,9 +1,14 @@
 ﻿using System;
-using System.Threading;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
+using Diz.Jobs;
 using EFT;
 using KmyTarkovReflection;
+using SPTushonka.Reflection.Il2Cpp;
+using CancellationToken = Il2CppSystem.Threading.CancellationToken;
 
+// ReSharper disable MemberCanBeMadeStatic.Global
 // ReSharper disable UnusedMember.Global
 
 namespace KmyTarkovApi.Helpers
@@ -17,27 +22,15 @@ namespace KmyTarkovApi.Helpers
 
         public static JobPriorityData JobPriorityHelper => JobPriorityData.Instance;
 
-        public PoolManagerClass PoolManagerClass { get; private set; }
+        public ObjectsFactory PoolManagerClass { get; private set; }
 
         public readonly RefHelper.HookRef Constructor;
 
-        private readonly
-            Func<PoolManagerClass, PoolManagerClass.PoolsCategory, PoolManagerClass.AssemblyType, ResourceKey[], object,
-                IProgress<LoadingProgressStruct>,
-                CancellationToken, Task> _refLoadBundlesAndCreatePools;
-
         private PoolManagerClassHelper()
         {
-            var poolManagerClassType = typeof(PoolManagerClass);
-
-            _refLoadBundlesAndCreatePools = RefHelper
-                .ObjectMethodDelegate<Func<PoolManagerClass, PoolManagerClass.PoolsCategory,
-                    PoolManagerClass.AssemblyType, ResourceKey
-                    [], object, IProgress<LoadingProgressStruct>,
-                    CancellationToken, Task>>(poolManagerClassType.GetMethod("LoadBundlesAndCreatePools",
-                    RefTool.Public));
-
-            Constructor = RefHelper.HookRef.Create(poolManagerClassType.GetConstructors()[0]);
+            //The interop adds constructors of its own, one takes the pointer to the object
+            Constructor = RefHelper.HookRef.Create(typeof(ObjectsFactory).GetConstructors()
+                .Single(x => x.GetParameters().FirstOrDefault()?.Name == "easyAssets"));
         }
 
         [EFTHelperHook]
@@ -46,17 +39,18 @@ namespace KmyTarkovApi.Helpers
             Constructor.Add(this, nameof(OnConstructor));
         }
 
-        private static void OnConstructor(PoolManagerClass __instance)
+        private static void OnConstructor(ObjectsFactory __instance)
         {
             Instance.PoolManagerClass = __instance;
         }
 
-        public Task LoadBundlesAndCreatePools(PoolManagerClass instance, PoolManagerClass.PoolsCategory poolsCategory,
-            PoolManagerClass.AssemblyType assemblyType, ResourceKey[] resources, object yield,
-            IProgress<LoadingProgressStruct> progress = null,
-            CancellationToken ct = default)
+        public Task LoadBundlesAndCreatePools(ObjectsFactory instance, ObjectsFactory.PoolsCategory poolsCategory,
+            ObjectsFactory.AssemblyType assemblyType, ICollection<ResourceKey> resources, YieldDelegate yield,
+            Il2CppSystem.IProgress<InitLevelProgress> progress = null, CancellationToken ct = null)
         {
-            return _refLoadBundlesAndCreatePools(instance, poolsCategory, assemblyType, resources, yield, progress, ct);
+            return instance.LoadBundlesAndCreatePools(poolsCategory, assemblyType,
+                resources.ToIl2CppList().Cast<Il2CppSystem.Collections.Generic.ICollection<ResourceKey>>(), yield,
+                progress, ct ?? CancellationToken.None).AsManaged();
         }
 
         public class JobPriorityData
@@ -66,24 +60,11 @@ namespace KmyTarkovApi.Helpers
 
             public static JobPriorityData Instance => Lazy.Value;
 
-            public object General => RefGeneral.GetValue(null);
+            public YieldDelegate General => JobYieldPriority.General;
 
-            public object Low => RefLow.GetValue(null);
+            public YieldDelegate Low => JobYieldPriority.Low;
 
-            public object Immediate => RefImmediate.GetValue(null);
-
-            public readonly RefHelper.PropertyRef<JobPriorityClass, object> RefGeneral;
-
-            public readonly RefHelper.PropertyRef<JobPriorityClass, object> RefLow;
-
-            public readonly RefHelper.PropertyRef<JobPriorityClass, object> RefImmediate;
-
-            private JobPriorityData()
-            {
-                RefGeneral = RefHelper.PropertyRef<JobPriorityClass, object>.Create("General");
-                RefLow = RefHelper.PropertyRef<JobPriorityClass, object>.Create("Low");
-                RefImmediate = RefHelper.PropertyRef<JobPriorityClass, object>.Create("Immediate");
-            }
+            public YieldDelegate Immediate => JobYieldPriority.Immediate;
         }
     }
 }

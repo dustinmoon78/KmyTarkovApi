@@ -1,7 +1,6 @@
-﻿using UnityEngine;
-#if !UNITY_EDITOR
+﻿using System;
 using KmyTarkovConfiguration.Models;
-#endif
+using UnityEngine;
 
 namespace KmyTarkovConfiguration.Views
 {
@@ -9,6 +8,10 @@ namespace KmyTarkovConfiguration.Views
     {
         private CursorLockMode _oldLockState;
         private bool _oldVisible;
+
+        public UnlockCursor(IntPtr ptr) : base(ptr)
+        {
+        }
 
         private void OnEnable()
         {
@@ -18,20 +21,12 @@ namespace KmyTarkovConfiguration.Views
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
 
-#if !UNITY_EDITOR
-
             EFTConfigurationModel.Instance.Unlock = true;
-
-#endif
         }
 
         private void OnDisable()
         {
-#if !UNITY_EDITOR
-
             EFTConfigurationModel.Instance.Unlock = false;
-
-#endif
 
             Cursor.lockState = _oldLockState;
             Cursor.visible = _oldVisible;

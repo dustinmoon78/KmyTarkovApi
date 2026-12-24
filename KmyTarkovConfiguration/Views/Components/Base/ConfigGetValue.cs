@@ -1,28 +1,33 @@
 ﻿using System;
+using Il2CppInterop.Runtime.Attributes;
 
 namespace KmyTarkovConfiguration.Views.Components.Base
 {
-    public abstract class ConfigGetValue<T> : ConfigReset
+    public abstract class ConfigGetValue : ConfigReset
     {
-        protected Func<T> GetValue;
+        private Func<object> _currentValue;
 
+        protected ConfigGetValue(IntPtr ptr) : base(ptr)
+        {
+        }
+
+        [HideFromIl2Cpp]
         public virtual void Init(string modName, string configNameKey, string descriptionNameKey, bool isAdvanced,
-            bool readOnly, T defaultValue, Action<T> onValueChanged, bool hideReset, Func<T> currentValue)
+            bool readOnly, object defaultValue, Action<object> onValueChanged, bool hideReset,
+            Func<object> currentValue)
         {
             Init(modName, configNameKey, descriptionNameKey, isAdvanced, readOnly, defaultValue, onValueChanged,
                 hideReset);
 
-            GetValue = currentValue;
+            _currentValue = currentValue;
 
             UpdateCurrentValue();
         }
 
-        public void Init(string modName, string configNameKey, string descriptionNameKey, bool isAdvanced,
-            bool readOnly, object defaultValue, Action<object> onValueChanged, bool hideReset,
-            Func<object> currentValue)
+        [HideFromIl2Cpp]
+        protected T GetValue<T>()
         {
-            Init(modName, configNameKey, descriptionNameKey, isAdvanced, readOnly, (T)defaultValue,
-                value => onValueChanged(value), hideReset, () => (T)currentValue());
+            return (T)_currentValue();
         }
     }
 }
